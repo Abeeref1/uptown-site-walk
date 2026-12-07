@@ -352,6 +352,12 @@ async function apiRoute(req, res, p, q) {
     if (req.method === 'POST') {
       const b = JSON.parse((await body(req, 1e4)).toString() || '{}');
       let x = b.id ? USERS.find(y => y.id === String(b.id)) : null;
+      if (b.action === 'rename') {
+        if (!x) return json(res, 404, { error: 'Person not found.' });
+        const name = String(b.name || '').trim().slice(0, 60); if (!name) return json(res, 400, { error: 'Type a name.' });
+        x.name = name; writeJSON('users.json', USERS);
+        return json(res, 200, { ...pub(x), renamed: true });
+      }
       if (!x) { const name = String(b.name || '').trim().slice(0, 60); if (!name) return json(res, 400, { error: 'Type the person\'s name.' });
         x = { id: 'u' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), name, role: ['admin', 'walker', 'viewer'].includes(b.role) ? b.role : 'walker' }; USERS.push(x); }
       const pin = uniquePin(); setPin(x, pin); writeJSON('users.json', USERS);
