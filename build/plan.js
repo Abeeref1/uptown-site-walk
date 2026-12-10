@@ -339,9 +339,35 @@ function view(){const o=PL.o,inB=x=>o.b==='All'||x.b===o.b,rows=PL.rows.filter(r
   if(o.sort==='route')places=places.slice().sort((a,b)=>bOrd(a.b)-bOrd(b.b)||lOrd(a.l)-lOrd(b.l)||b.score-a.score);
   return{places,off,quick,nAll:all.length,nRows:rows.length,nLoose:loose.length}}
 const shownIn=(g,quick)=>PL.open[g.id]?g.rows:g.rows.slice(0,quick?QF:8);
-function publish(v){v=v||(PL.sum?view():{places:[]});const by={},add=(k,pr,o)=>{const w=by[k]||(by[k]={pr:3,stops:[]});w.pr=Math.min(w.pr,pr);w.stops.push(o)};
-  for(const g of v.places){for(const r of g.rows)for(const k of r.keys)add(k,r.pr,{key:r.key,id:String(r.it.w||'').slice(0,44),pr:r.pr,top:r.top});for(const s of g.loose)for(const k of s.keys)add(k,s.pr,s)}
-  const cm=(PL.list||[]).find(x=>x.id===PL.cur);window.PLAN={byKey:by,n:v.places.length,issue:cm?`ASC’s update, data date ${fD(cm.dd)}`:''};try{D4.draw()}catch(e){}}
+// what the 4D model draws: the walk plan and the two paths, each as stages in order with the areas of the model they touch
+function publish(v){v=v||(PL.sum?view():{places:[]});const cm=(PL.list||[]).find(x=>x.id===PL.cur),iss=cm?`ASC’s update, data date ${fD(cm.dd)}`:'',P=PL.sum?PL.paths:null,pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`,cut=s=>{s=String(s||'');return s.length>230?s.slice(0,227)+'…':s};
+  const mk=(name,sub,hint)=>({name,sub,hint,stages:[],segs:[],byKey:{},n:0,red:0,end:null,sig:''}),
+    add=(R,keys,pr,o)=>{for(const k of keys){const x=R.byKey[k]||(R.byKey[k]={pr:3,stops:[],st:[]});x.pr=Math.min(x.pr,pr);if(x.stops.length<8)x.stops.push(o);if(!x.st.includes(o.s))x.st.push(o.s)}},
+    seal=(R,p)=>{R.sig=p+'|'+PL.cur+'|'+PL.prev+'|'+R.stages.map(s=>s.id+':'+s.nodes.length+':'+s.red+':'+s.amb).join(',');return R},
+    worst=ss=>{const b=ss.find(s=>s.red);return b?{s:b,z:b.al.find(z=>z.lv===2&&z.t)||b.al.find(z=>z.lv===2)}:null};
+  // on the model the walk runs in walking order: building by building, bottom to top
+  const W=mk('Walk plan',`${pl(v.places.length,'stop')}${iss?' · '+iss:''}`,'The stops in walking order: building by building, bottom to top. Press a number to fly to it.');
+  v.places.slice().sort((a,b)=>bOrd(a.b)-bOrd(b.b)||lOrd(a.l)-lOrd(b.l)||b.score-a.score).forEach((g,i)=>{const ks=new Set(),t=g.rows[0],l=g.loose[0];let red=0,amb=0;
+    for(const r of g.rows){for(const k of r.keys)ks.add(k);if(r.pr===1)red++;else if(r.pr===2)amb++;add(W,r.keys,r.pr,{key:r.key,id:String(r.it.w||'').slice(0,44),pr:r.pr,top:r.top,s:i})}
+    for(const s of g.loose){for(const k of s.keys)ks.add(k);add(W,s.keys,s.pr,{key:s.key,id:s.id,pr:s.pr,top:s.top,s:i})}
+    W.stages.push({id:g.id,label:g.label,sub:'Priority '+g.pr,tag:'Priority '+g.pr,badge:red?`${red} priority 1 walk item${red>1?'s':''}`:amb?`${amb} priority 2 walk item${amb>1?'s':''}`:'',line:g.rows.length?pl(g.rows.length,'walk item')+' to check':`${g.loose.length} ASC activit${g.loose.length===1?'y':'ies'} with no walk item`,dates:'',red,amb,
+      alert:cut(t&&t.rs[0]?`${t.it.w}: ${t.rs[0].t}`:l?l.rs[0].t:''),nodes:[{keys:[...ks],lv:g.pr===1?2:g.pr===2?1:0}],ref:t?t.it.r:''})});
+  W.segs=[W.stages.map((_,i)=>i)];W.n=W.stages.length;W.red=W.stages.filter(s=>s.nodes[0].lv===2).length;const R={W:seal(W,'W')};
+  if(P){const L=mk(P.lp.name,`${pl(P.lp.n,'open step')} · data date ${fD(PL.sum.dd)}`,'ASC’s own chain to its finish date, in ASC’s order. Press a number to fly to that stage.');
+    P.lp.stages.forEach((g,i)=>{const nodes=[];let ref='';for(const s of g.steps){if(!ref&&s.its[0])ref=s.its[0].r;if(s.a.k&&s.a.k.length){const pr=s.red?1:s.amb?2:3;nodes.push({keys:s.a.k,lv:s.red?2:s.amb?1:0});add(L,s.a.k,pr,{key:s.key,id:s.a.i,pr,top:P.lp.name,s:i})}}
+      const b=worst(g.steps);L.stages.push({id:g.id,label:g.label,sub:g.sub,line:pl(g.n,'step')+(g.nA?` · ${g.nA} in progress`:''),dates:(g.from?fD(g.from):'')+(g.to?' to '+fD(g.to):''),red:g.red,amb:g.amb,alert:cut(b?`${b.s.a.i}: ${b.z.t||b.z.s}`:''),nodes,ref})});
+    L.segs=[L.stages.map((_,i)=>i)];L.n=P.lp.n;L.red=P.lp.red;if(P.lp.end)L.end={t:`ASC’s finish ${fD(P.lp.end)}`,s:P.lp.late>0?`${P.lp.late} days late`:'',lv:P.lp.late>0?2:0};R.L=seal(L,'L');
+    const C=mk('Baseline critical path',`${pl(P.bc.open,'open walk item')} · approved baseline`,'The yardstick. Each building runs in baseline date order. Press a number to fly to that stage.');let ci=0;
+    for(const ln of P.bc.lanes){const seg=[];for(const g of ln.stages){if(!g.steps.length)continue;const nodes=[];
+        for(const s of g.steps){const pr=s.red?1:s.amb?2:3;if(s.r.keys.length){nodes.push({keys:s.r.keys,lv:s.red?2:s.amb?1:0});add(C,s.r.keys,pr,{key:s.key,id:String(s.it.w||'').slice(0,44),pr,top:'Baseline critical path',s:ci})}}
+        const b=worst(g.steps);C.stages.push({id:g.id,lane:ln.b,label:`${ln.b} · ${g.label}`,sub:g.sub,line:`${pl(g.n,'walk item')} · ${g.done} done`,dates:(g.from?fD(g.from):'')+(g.to?' to '+fD(g.to):''),red:g.red,amb:g.amb,
+          alert:cut(b?`${b.s.it.w} (${b.s.r.plab}): ${b.z.t||b.z.s}`:''),nodes,ref:g.steps[0].it.r});seg.push(ci++)}
+      if(seg.length)C.segs.push(seg)}
+    C.n=P.bc.open;C.red=P.bc.red;R.C=seal(C,'C')}
+  window.PLAN={byKey:W.byKey,n:v.places.length,issue:iss,R};try{D4.draw()}catch(e){}}
+// the 4D view asks the Plan tab to open one stop or one stage of a path
+function openStage(p,id){if(p==='W'){if(PL.o.mode==='paths')PL.o.mode='quick';show('plan');setTimeout(()=>{const el=[...document.querySelectorAll('#v-plan .plc')].find(x=>x.dataset.plp===id);if(el){el.scrollIntoView({block:'start'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1700)}},60);return}
+  PL.o.mode='paths';PL.pst[id]=true;show('plan');setTimeout(()=>{const el=[...document.querySelectorAll('#v-plan .stg')].find(x=>x.dataset.pts===id);if(el)el.scrollIntoView({block:'start'})},60)}
 const locTxt=s=>s.items.length?s.items.slice(0,2).map(i=>`${i.b} · ${i.l} · ${i.w}`).join('; ')+(s.items.length>2?` (+${s.items.length-2} more)`:''):s.keys.length?s.keys.slice(0,2).map(keyLabel).join('; ')+(s.keys.length>2?` (+${s.keys.length-2})`:''):s.site?'Site work with no walk item':'Off site: raise at the meeting';
 const PIN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const CONF={todo:['To confirm','todo'],ok:['Confirmed on the walk','ok'],no:['Not confirmed','no']};
@@ -363,7 +389,7 @@ function icard(r){const it=r.it,cf=CONF[r.conf],n=r.g?r.g.finds.length:0,open=PL
   <div class="tools"><button class="btn pur" type="button" data-plw="${esc(it.r)}">Walk it</button><button class="btn" type="button" data-plc="${esc(r.key)}">Compare</button>${r.keys[0]?`<button class="btn" type="button" data-pl4="${esc(r.key)}">See in 4D</button>`:''}${n?`<button class="btn" type="button" data-pla="${esc(r.key)}">${open?'Hide':'Show'} ASC’s ${n} flagged activit${n>1?'ies':'y'}</button>`:''}</div>
   ${open&&n?`<ul class="plfs sub">${r.g.finds.slice(0,25).map(fcard).join('')}</ul>${n>25?`<p class="src">The 25 that matter most of ${n}. Compare shows the full list.</p>`:''}`:''}</li>`}
 function pcard(g,i,quick){const list=shownIn(g,quick),n=g.rows.length,m=g.loose.length,lo=PL.loose[g.id],lim=quick?QF:8;
-  return`<article class="plc p${g.pr}"><div class="plt"><span class="pp p${g.pr}">P${g.pr}</span><b class="aid">Stop ${i+1}</b><span class="an">${esc(g.label)}</span>${g.bcrit?'<span class="crt">Baseline critical path</span>':''}${g.lp?'<span class="crt c2">ASC longest path</span>':''}</div>
+  return`<article class="plc p${g.pr}" data-plp="${esc(g.id)}"><div class="plt"><span class="pp p${g.pr}">P${g.pr}</span><b class="aid">Stop ${i+1}</b><span class="an">${esc(g.label)}</span>${g.bcrit?'<span class="crt">Baseline critical path</span>':''}${g.lp?'<span class="crt c2">ASC longest path</span>':''}</div>
   <div class="ploc">${PIN}<span>${n?`${n} walk item${n>1?'s':''} to check`:'No walk item here'}${m?` · ${m} ASC activit${m>1?'ies':'y'} with no walk item`:''}</span></div>
   ${n?`<ul class="plfs">${list.map(icard).join('')}</ul>`:''}
   ${n>list.length?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show all ${n} walk items here</button>`:PL.open[g.id]&&n>lim?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show fewer</button>`:''}
@@ -587,11 +613,6 @@ function pathsHTML(){const P=PL.paths;if(!P)return'';const lp=P.lp,bc=P.bc,ms=P.
   ${fl.n?`<div class="box pth" id="pth-fl"><div class="hd"><h2>ASC’s critical work by float</h2><span class="src">Open activities in ASC’s update with float of 0 or less: ${num(fl.n)}. This is a list, not a path. The chain that drives ASC’s finish is the longest path above.</span></div>
    <div style="overflow-x:auto"><table class="plt3"><thead><tr><th>Where</th><th>Open, float 0 or less</th><th>In progress now</th><th>Lowest float</th><th>On the longest path</th></tr></thead><tbody>${fl.rows.map(o=>`<tr><td style="white-space:normal">${esc(o.b)}</td><td><b>${num(o.n)}</b></td><td>${num(o.act)}</td><td>${o.min} d</td><td>${num(o.lp)}</td></tr>`).join('')}</tbody></table></div>
    <div class="tools"><button class="btn" type="button" id="plfc">Show this work on the deep walk</button></div></div>`:''}`}
-// the 4D view can show a path the same way it shows the walk plan
-function publishPath(w){const P=PL.paths;if(!P)return;const by={},add=(k,pr,o)=>{const x=by[k]||(by[k]={pr:3,stops:[]});x.pr=Math.min(x.pr,pr);x.stops.push(o)};let n=0;
-  if(w==='lp')for(const s of P.lp.steps){n++;const pr=s.red?1:s.amb?2:3;for(const k of s.a.k||[])add(k,pr,{key:s.key,id:s.a.i,pr,top:P.lp.name})}
-  else for(const ln of P.bc.lanes)for(const g of ln.stages)for(const s of g.steps){n++;const pr=s.red?1:s.amb?2:3;for(const k of s.r.keys)add(k,pr,{key:s.key,id:String(s.it.w||'').slice(0,44),pr,top:'Baseline critical path'})}
-  window.PLAN={byKey:by,n,issue:w==='lp'?`${P.lp.name}, data date ${fD(PL.sum.dd)}`:'critical path of the approved baseline'};try{D4.draw()}catch(e){}}
 
 /* ---- upload: any number of XER, Excel or zip files; each programme inside is read, packed small and saved ---- */
 function pack(r){if(!r.wbs){const ix=new Map();r.wbs=[];for(const a of r.acts){const k=(a.w||[]).join('\u0001');let i=ix.get(k);if(i==null){i=r.wbs.length;ix.set(k,i);r.wbs.push(a.w||[])}a.wi=i}}
@@ -692,13 +713,13 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-plx
   if(t.id==='ploffm'){PL.offN+=50;render();return}
   if(t.dataset.pts!==undefined){PL.pst[t.dataset.pts]=!PL.pst[t.dataset.pts];render();return}
   if(t.dataset.ptg){const id=t.dataset.ptg;if(PL.o.mode!=='paths'){PL.o.mode='paths';render()}setTimeout(()=>{const el=document.getElementById('pth-'+id);if(el)el.scrollIntoView({block:'start'})},30);return}
-  if(t.dataset.pl4k){const k=t.dataset.pl4k;$('#plov').classList.remove('show');publishPath(t.dataset.pw==='bc'?'bc':'lp');show('4d');D4.focusKey(k,'W');return}
-  if(t.id==='pl4lp'||t.id==='pl4bc'){publishPath(t.id==='pl4bc'?'bc':'lp');show('4d');D4.focusKey&&setTimeout(()=>{const b=$('#seg4 button[data-m4="W"]');if(b)b.click()},300);return}
+  if(t.dataset.pl4k){const k=t.dataset.pl4k;$('#plov').classList.remove('show');show('4d');D4.focusKey(k,t.dataset.pw==='bc'?'C':'L');return}
+  if(t.id==='pl4lp'||t.id==='pl4bc'){show('4d');D4.setMode(t.id==='pl4bc'?'C':'L');return}
   if(t.id==='plfc'){PL.o.mode='deep';PL.o.cat='crit';PL.o.b='All';render();window.scrollTo({top:0,behavior:'smooth'});return}
   if(t.id==='plre'){refresh();return}
   const ck=t.dataset.plc||t.dataset.pl;if(ck){if(ck.startsWith('R:'))openRow(ck);else openCmp(ck);return}
   if(t.dataset.plw){$('#plov').classList.remove('show');ui.due=false;openItem(t.dataset.plw);return}
   if(t.dataset.pl4){const k4=t.dataset.pl4,x=k4.startsWith('R:')?PL.rowAll.get(k4.slice(2)):PL.stops.find(s=>s.key===k4)||PL.xs[k4];$('#plov').classList.remove('show');publish();show('4d');if(x&&x.keys[0])D4.focusKey(x.keys[0],'W');return}
-  if(t.id==='pl4all'){publish();show('4d');D4.focusKey&&setTimeout(()=>{const b=$('#seg4 button[data-m4="W"]');if(b)b.click()},300);return}
+  if(t.id==='pl4all'){publish();show('4d');D4.setMode('W');return}
   if(t.id==='plxl'){excel();return}});
-return{render:tab,bg,tagAct,readXER,compute,view,PL}})();
+return{render:tab,bg,tagAct,readXER,compute,view,PL,openStage}})();

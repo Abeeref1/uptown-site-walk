@@ -3,7 +3,7 @@ const D4=(()=>{
 let P={K:[],A:[]},G=null;
 const EP=Date.UTC(2025,0,1),day4=d=>Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-EP)/DAY);
 const dOf=n=>{const u=new Date(EP+n*DAY);return new Date(u.getUTCFullYear(),u.getUTCMonth(),u.getUTCDate())};
-const PR={W:{name:'Walk plan',col:'#c00000'},F:{name:'Finished design',col:'#0E6E73'},A:{name:'Actual (walk)',col:'#742781'},T:{name:'Target (R1)',idx:[0,1],col:'#c00000'},U:{name:'20 Nov update',idx:[4,5],col:'#1e1e1e'},B:{name:'Baseline',idx:[2,3],col:'#8A8178'}};
+const PR={W:{name:'Walk plan',col:'#742781'},C:{name:'Baseline critical path',col:'#1f4e9c'},L:{name:'ASC longest path',col:'#e5701a'},F:{name:'Finished design',col:'#0E6E73'},A:{name:'Actual (walk)',col:'#742781'},T:{name:'Target (R1)',idx:[0,1],col:'#c00000'},U:{name:'20 Nov update',idx:[4,5],col:'#1e1e1e'},B:{name:'Baseline',idx:[2,3],col:'#8A8178'}};
 const pcol=p=>p==='U'?'var(--ink)':p==='A'?'var(--pur)':PR[p].col;
 const LAYERS=[{k:'STR',name:'Structure',col:'#B8B2A7'},{k:'STA',name:'Stairs',col:'#7E776E'},{k:'FAC',name:'Façade',col:'#4F8FC9'},{k:'FIT',name:'Fit-out & MEP',col:'#0B5D63'},{k:'VT',name:'Lifts',col:'#6B4FA0'},{k:'LAND',name:'External',col:'#5E8C3A'}];
 const M={mode:'AT',show:{STR:true,STA:true,FAC:true,FIT:true,VT:true,LAND:true},focus:{b:'ALL',z:null,lv:null},under:false,ready:false,loading:null,pin:null,day:null,play:0,intro:0,shadowKey:''};
@@ -70,7 +70,7 @@ function prog(){const d=pday();
 /* colours */
 function look(a,p){const L=a.layer;
   if(p==='F')return L==='VT'?{col:C.VT1,op:.95}:{real:true,op:1};
-  if(p==='W'){const w=(window.PLAN&&window.PLAN.byKey||{})[a.key];if(w)return{col:w.pr===1?C.RED:w.pr===2?C.ORG:C.AMB,op:L==='FAC'?.7:.97,glow:w.pr===1};return L==='STR'||L==='FAC'?{col:C.GHOST,op:L==='FAC'?.05:.035,ghost:true}:null}
+  if(isRt(p)){const R=rtOf(p),w=R&&R.byKey[a.key];if(w){const dim=RT.sel&&RT.cur>=0&&RT.p===p&&!w.st.includes(RT.cur);return{col:w.pr===1?C.RED:w.pr===2?C.ORG:p==='W'?C.AMB:C.PATH,op:dim?.2:L==='FAC'?.7:.97,glow:w.pr===1&&!dim,ghost:dim}}return L==='STR'||L==='FAC'?{col:C.GHOST,op:L==='FAC'?.05:.035,ghost:true}:null}
   if(a.nop&&p!=='A')return{col:C.NOP,op:L==='FIT'?.55:.6};
   if(p==='G'){if(a.gap==null)return L==='STR'||L==='STA'||L==='FAC'?{col:C.HAZE,op:.06}:null;
     const col=a.gap>=-5?C.GRN:a.gap>=-15?C.ORG:C.RED;return{col,op:L==='FAC'?.55:L==='STR'?1:.9}}
@@ -164,19 +164,22 @@ function groundTex(){const cv=document.createElement('canvas');cv.width=cv.heigh
 function views(){const m=M.mode;if(m!=='AT')return[{p:m,x:0,y:0,w:W,h:H}];if(W<640){const h=H/2;return[{p:'A',x:0,y:0,w:W,h},{p:'T',x:0,y:h,w:W,h}]}const w=W/2;return[{p:'A',x:0,y:0,w,h:H},{p:'T',x:w,y:0,w,h:H}]}
 function setAspect(a){camera.aspect=a;camera.fov=2*Math.atan(Math.max(.40,.38/a))*180/Math.PI;camera.updateProjectionMatrix()}
 function size(){W=board.clientWidth;H=board.clientHeight;if(W&&H)renderer.setSize(W,H,false)}
-function draw(){if(pending||!M.ready)return;pending=true;requestAnimationFrame(render)}
+function draw(){if(!M.ready)return;rtSync();if(pending)return;pending=true;requestAnimationFrame(render)}
 const walked=()=>AREAS.filter(a=>a.A!=null&&a.T!=null),nops=()=>AREAS.filter(a=>a.nop);
 const mean=(l,f)=>l.length?l.reduce((s,a)=>s+f(a),0)/l.length:null;
 function render(){pending=false;if(!M.ready||ui.view!=='4d')return;if(!W)size();
-  renderer.setScissorTest(true);renderer.setClearColor(0x000000,0);let html='';const wl=walked(),vs=views();
+  renderer.setScissorTest(true);renderer.setClearColor(0x000000,0);let html='';const wl=walked(),vs=views(),rt=isRt(M.mode),ox=rt&&W>=900?Math.round(Math.min(170,W*.13)):0,oy=rt&&W<900?Math.round(Math.min(H*.3,(($('#rt4 .rtc')||{}).offsetHeight||0)*.5)):0;
+  // a route mode has its panel on the right (at the bottom on a phone), so the model is drawn a little to the left (or higher)
+  if(ox||oy)camera.setViewOffset(W,H,ox,oy,W,H);else if(camera.view&&camera.view.enabled)camera.clearViewOffset();
   const sk=[M.mode,pday(),M.focus.b,M.focus.z,M.focus.lv,Object.values(M.show).join(),WK,AREAS.length].join('|');
   vs.forEach((v,i)=>{paint(v.p);setAspect(v.w/v.h);
     if(!coarse){if(i===0&&M.shadowKey!==sk){renderer.shadowMap.needsUpdate=true;M.shadowKey=sk}}
     renderer.setViewport(v.x,H-v.y-v.h,v.w,v.h);renderer.setScissor(v.x,H-v.y-v.h,v.w,v.h);renderer.clear();renderer.render(scene,camera);
-    const nm=v.p==='G'?'Gap to target':PR[v.p].name,o=v.p==='G'||v.p==='F'||v.p==='W'?null:mean(wl,a=>v.p==='A'?a.A:a[v.p]);
-    const when=v.p==='A'?'walk of '+fmt(ctx().wk):v.p==='F'?'BSBG BIM model':v.p==='W'?((window.PLAN&&window.PLAN.issue)||(window.PLAN?'no programme uploaded':'loading the programme')):fmt(dOf(pday()));
-    html+=`<div class="vl4" style="left:${v.x+10}px;top:${v.y+10}px;border-inline-start:4px solid ${v.p==='G'?'var(--red)':pcol(v.p)}"><b>${esc(nm)}</b><span>${v.p==='W'?((window.PLAN&&window.PLAN.n)||0)+' stops to check · red first':v.p==='F'?'Towers 3 and 4, podium, basements':o==null?wl.filter(a=>a.gap<-15).length+' areas more than 15 pts behind':Math.round(o*100)+'% done'} · ${esc(when)}</span></div>`;
+    const nm=v.p==='G'?'Gap to target':PR[v.p].name,o=v.p==='G'||v.p==='F'||isRt(v.p)?null:mean(wl,a=>v.p==='A'?a.A:a[v.p]);
+    const when=v.p==='A'?'walk of '+fmt(ctx().wk):v.p==='F'?'BSBG BIM model':isRt(v.p)?(rtOf(v.p)?rtOf(v.p).sub:window.PLAN?'no programme uploaded':'loading the programme'):fmt(dOf(pday()));
+    html+=`<div class="vl4" style="left:${v.x+10}px;top:${v.y+10}px;border-inline-start:4px solid ${v.p==='G'?'var(--red)':pcol(v.p)}"><b>${esc(nm)}</b><span>${isRt(v.p)?(rtOf(v.p)?rtOf(v.p).red+(v.p==='W'?' priority 1 stops':' steps with a red alert'):'nothing yet'):v.p==='F'?'Towers 3 and 4, podium, basements':o==null?wl.filter(a=>a.gap<-15).length+' areas more than 15 pts behind':Math.round(o*100)+'% done'} · ${esc(when)}</span></div>`;
     for(const t of ['T3','T4']){if(M.focus.lv||(M.focus.b!=='ALL'&&M.focus.b!==t))continue;const tw=G.towers[t],q=new T.Vector3(tw.c[0],tw.top+4,tw.c[2]).project(camera);if(q.z<1&&q.x>-1&&q.x<1&&q.y>-1&&q.y<1)html+=`<div class="tg4" style="left:${v.x+(q.x+1)/2*v.w}px;top:${v.y+(1-q.y)/2*v.h}px">${t==='T3'?'Tower 3':'Tower 4'}</div>`}
+    if(isRt(v.p))html+=rtMarks(v);
     if(v.x>0)html+=`<div style="position:absolute;left:${v.x}px;top:0;bottom:0;width:1px;background:var(--line)"></div>`;
     if(v.y>0)html+=`<div style="position:absolute;top:${v.y}px;left:0;right:0;height:1px;background:var(--line)"></div>`});
   $('#lab4').innerHTML=html}
@@ -196,8 +199,9 @@ function goFocus(ms){const f=M.focus;const q=ptsOf(f.lv?a=>inScope(a)&&a.lv===f.
   if(q.box.isEmpty())return;const dir=f.lv?curDir(.75,1.05):f.b==='ALL'?new T.Vector3(-.62,.5,.78):curDir(.35,.75);fitView(q.box,dir,ms||1100,q.pts)}
 function frame(){const b=new T.Box3(new T.Vector3(...G.q.min),new T.Vector3(...G.q.max));CTR=b.getCenter(new T.Vector3());CTR.y=G.levels.P05;
   const R=b.getSize(new T.Vector3()).length()*.5;const tc=new T.Vector3((G.towers.T3.c[0]+G.towers.T4.c[0])/2,40,(G.towers.T3.c[2]+G.towers.T4.c[2])/2+12);HOME={t:tc,p:tc.clone().add(new T.Vector3(-.62,.5,.78).normalize().multiplyScalar(R*2.05))};const q=ptsOf(a=>a.bld!=='SITE'&&a.key!=='BR/GF/STR');const full=fitView(q.box,new T.Vector3(-.62,.5,.78),0,q.pts);if(full)HOME=full}
-function fly(from,to,ms){const t0=performance.now();M.intro=1;const s={p:from.p.clone(),t:from.t.clone()};
-  const step=now=>{const k=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-k,3);camera.position.lerpVectors(s.p,to.p,e);controls.target.lerpVectors(s.t,to.t,e);controls.update();render();if(k<1&&M.intro)requestAnimationFrame(step);else M.intro=0};
+let FLY=0;
+function fly(from,to,ms){const t0=performance.now(),id=++FLY;M.intro=1;const s={p:from.p.clone(),t:from.t.clone()};
+  const step=now=>{if(id!==FLY)return;const k=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-k,3);camera.position.lerpVectors(s.p,to.p,e);controls.target.lerpVectors(s.t,to.t,e);controls.update();render();if(k<1&&M.intro)requestAnimationFrame(step);else M.intro=0};
   requestAnimationFrame(step)}
 async function init(){T=THREE;P=window.P4D||P;canvas=$('#cv4');board=$('#board4');coarse=matchMedia('(pointer: coarse)').matches;
   renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.5:2));
@@ -215,7 +219,7 @@ async function init(){T=THREE;P=window.P4D||P;canvas=$('#cv4');board=$('#board4'
   if(!coarse){sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.4;Object.assign(sun.shadow.camera,{left:-190,right:190,top:190,bottom:-190,near:40,far:700});sun.shadow.camera.updateProjectionMatrix()}
   gMat=new T.MeshStandardMaterial({map:groundTex(),transparent:true,roughness:1,metalness:0,depthWrite:false,envMapIntensity:.25});
   ground=new T.Mesh(new T.CircleGeometry(620,72),gMat);ground.rotation.x=-Math.PI/2;ground.position.set(CTR.x,G.ground-.08,CTR.z);ground.receiveShadow=!coarse;ground.renderOrder=-1;scene.add(ground);
-  const c=h=>new T.Color(h).convertSRGBToLinear();Object.assign(C,{GLASS0:c('#9cc4ea'),FIT0:c('#a8ddd3'),FIT1:c('#0b5f66'),VT0:c('#D9CCEB'),VT1:c('#6B4FA0'),L0:c('#D8E5C7'),L1:c('#5E8C3A'),AMB:c('#F59A2F'),AMBG:c('#5a2a00'),HAZE:c('#9AA0A6'),GHOST:c('#8fa3b8'),NOP:c('#3E4A52'),GRN:c('#2e9e5b'),ORG:c('#e5701a'),RED:c('#c00000'),BLACK:new T.Color(0)});
+  const c=h=>new T.Color(h).convertSRGBToLinear();Object.assign(C,{GLASS0:c('#9cc4ea'),FIT0:c('#a8ddd3'),FIT1:c('#0b5f66'),VT0:c('#D9CCEB'),VT1:c('#6B4FA0'),L0:c('#D8E5C7'),L1:c('#5E8C3A'),AMB:c('#F59A2F'),AMBG:c('#5a2a00'),HAZE:c('#9AA0A6'),GHOST:c('#8fa3b8'),NOP:c('#3E4A52'),GRN:c('#2e9e5b'),ORG:c('#e5701a'),RED:c('#c00000'),PATH:c('#2f7fd1'),BLACK:new T.Color(0)});
   ray=new T.Raycaster();mouse=new T.Vector2();
   new ResizeObserver(()=>{size();draw()}).observe(board);
   canvas.addEventListener('pointermove',ev=>{if(ev.pointerType==='mouse'&&!M.pin&&!ev.buttons)pick(ev,false)});
@@ -245,7 +249,7 @@ function tipHTML(a){const gp=a.gap,cls=gp==null?'':gp>=-5?'g':gp>=-15?'o':'r';
   ${gp==null?'':`<tr><td>Gap to target</td><td class="n gp ${cls}">${gp>0?'+':''}${Math.round(gp)} pts</td><td></td></tr>`}</table>
   ${M.day!=null&&M.day!==DAY4?`<p class="src" style="margin:0 0 6px">Programme % read on ${fmt(dOf(pday()))}.</p>`:''}
   ${a.nop?'<p class="src" style="margin:0 0 8px;color:var(--red);font-weight:600">The walk says this is not finished, but ASC’s programme has no remaining activity for it.</p>':''}
-  ${(()=>{const w=(window.PLAN&&window.PLAN.byKey||{})[a.key];return w?`<div class="pl4"><b>Walk plan: ${w.stops.length} to check here</b>${w.stops.slice(0,3).map(st=>`<button type="button" class="plk" data-pl="${esc(st.key)}"><span class="pp p${st.pr}">P${st.pr}</span> ${esc(st.id||'Open item')} · ${esc(st.top)}</button>`).join('')}</div>`:''})()}
+  ${(()=>{const R=rtOf(isRt(M.mode)?M.mode:'W'),w=R&&R.byKey[a.key];return w?`<div class="pl4"><b>${esc(R.name)}: ${w.stops.length} to check here</b>${w.stops.slice(0,3).map(st=>`<button type="button" class="plk" data-pl="${esc(st.key)}"><span class="pp p${st.pr}">P${st.pr}</span> ${esc(st.id||'Open item')} · ${esc(st.top)}</button>`).join('')}</div>`:''})()}
   ${a.walk?`<button class="btn pur" type="button" data-w4="${esc(a.ref||a.walk)}">Walk it: ${esc(a.walk.replace('|',' · '))}</button>`:'<span class="src">No walk item here. Add one from the Walk tab if needed.</span>'}`}
 function showTip(a,x,y,pin){const t=$('#tip4');t.innerHTML=tipHTML(a);t.style.display='block';M.pin=pin?a:null;
   const tw=Math.min(330,W-20),th=t.offsetHeight||170;t.style.left=Math.max(10,Math.min(x+14,W-tw-10))+'px';t.style.top=Math.max(10,Math.min(y+14,H-th-10))+'px'}
@@ -253,10 +257,10 @@ function showTip(a,x,y,pin){const t=$('#tip4');t.innerHTML=tipHTML(a);t.style.di
 /* timeline: the programme week by week */
 function tl(){const r=$('#rng4');if(!r||!SPAN[1])return;r.min=SPAN[0];r.max=SPAN[1];r.value=pday();
   const d=pday();$('#tld4').innerHTML=`<b>${fmt(dOf(d))}</b>${d===DAY4?' · walk date':d<DAY4?' · before the walk':' · ahead'}`;
-  $('#play4').textContent=M.play?'❚❚ Pause':'▶ Play the programme';const pr=(d-SPAN[0])/(SPAN[1]-SPAN[0])*100;r.style.setProperty('--p',pr.toFixed(1)+'%');
+  $('#play4').textContent=isRt(M.mode)?(RT.play?'❚❚ Stop':'▶ Play '+(M.mode==='W'?'the walk':'the path')):M.play?'❚❚ Pause':'▶ Play the programme';const pr=(d-SPAN[0])/(SPAN[1]-SPAN[0])*100;r.style.setProperty('--p',pr.toFixed(1)+'%');
   const tm=$('#tmk4');if(tm)tm.style.left=((DAY4-SPAN[0])/(SPAN[1]-SPAN[0])*100).toFixed(2)+'%'}
 function setDay(d){M.day=Math.max(SPAN[0],Math.min(SPAN[1],Math.round(d)));if(M.day===DAY4)M.day=null;prog();tl();kpis();sel();draw()}
-function stop(){if(M.play){clearInterval(M.play);M.play=0;tl();trades();behind()}}
+function stop(){rtHalt();if(M.play){clearInterval(M.play);M.play=0;tl();trades();behind()}}
 function play(){if(M.play){stop();return}if(M.mode==='A'){M.mode='AT';$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4==='AT'));legend()}
   if(pday()>=SPAN[1]-7)M.day=SPAN[0];
   M.play=setInterval(()=>{const d=pday()+7;if(d>=SPAN[1]){setDay(SPAN[1]);stop();return}setDay(d)},coarse?190:120);tl()}
@@ -273,6 +277,8 @@ const nopHTML=()=>{const l=nops();return l.length?`<h3 style="margin:14px 0 4px;
 function behind(){const l=walked().filter(a=>a.gap<-5).sort((x,y)=>x.gap-y.gap).slice(0,12);
   $('#bh4').innerHTML=nopHTML();$('#bh4').insertAdjacentHTML('afterbegin',l.length?l.map(a=>`<button type="button" class="bh4" ${a.walk?`data-w4="${esc(a.ref||a.walk)}"`:''}><span><b>${esc(a.label)}</b></span><span class="go">Walk it</span><span class="d">${Math.round(a.gap)} pts</span><span class="m">Actual ${pc(a.A)}, target ${pc(a.T)}, 20 Nov update ${pc(a.U)}</span></button>`).join(''):'<div class="empty">No area is more than 5 points behind the target.</div>')}
 function legend(){const g=M.mode==='G';
+  if(isRt(M.mode)){const p=M.mode,w=p==='W';$('#lg4').innerHTML=[['#c00000',w?'Priority 1 stop':'Step with a red alert'],['#e5701a',w?'Priority 2 stop':'Step to check'],[w?'#F59A2F':'#2f7fd1',w?'Priority 3 stop':'On the path, no alert'],[RTC[p],w?'The walk, stop by stop in the order of the Plan tab':p==='C'?'The critical path of the approved baseline, in baseline order':'ASC’s longest path, in ASC’s own order'],['#8fa3b8','Faint: not on this route']]
+    .map(([c,t])=>`<span><span class="sw" style="background:${c}"></span> ${t}</span>`).join('');return}
   $('#lg4').innerHTML=(g?[['#2e9e5b','On target or ahead (within 5 pts)'],['#e5701a','Behind 5 to 15 pts'],['#c00000','Behind more than 15 pts']]:[['linear-gradient(135deg,#d6d2cb 50%,#7eaacc 50%)','Built: real materials from the BIM model'],['#F59A2F','In progress'],['#9cc4ea','Façade going up'],['linear-gradient(90deg,#a8ddd3,#0b5f66)','Fit-out & MEP (darker = further on)'],['#6B4FA0','Lifts'],['#8fa3b8','Faint: not started yet']])
     .map(([c,t])=>`<span><span class="sw" style="background:${c}"></span> ${t}</span>`).join('')+'<span><span class="sw" style="background:#9AA0A6;opacity:.5"></span> Grey haze: not in the walk yet</span><span><span class="sw" style="background:#3E4A52"></span> Slate: open on site, no activity in the programme</span>'}
 function lay(){$('#lay4').innerHTML=LAYERS.map(l=>`<button type="button" class="chip" data-l4="${l.k}" aria-pressed="${M.show[l.k]}"><span class="sw" style="background:${l.col}"></span>${l.name}</button>`).join('')
@@ -298,6 +304,73 @@ function sel(){const el=$('#sel4');if(!el)return;const f=M.focus;if(f.b==='ALL')
     <div class="tools">${s&&s.walk?`<button class="btn pur" type="button" data-w4="${esc(s.ref||s.walk)}">Walk it</button>`:''}${f.lv?`<button class="btn" type="button" data-lvstep="1">▲ Up</button><button class="btn" type="button" data-lvstep="-1">▼ Down</button>`:''}<button class="btn" type="button" data-b4="ALL">Whole site</button></div>`}
 function setFocus(nf,fly){Object.assign(M.focus,nf);hideTip();ground4();explorer();draw();if(fly!==false)goFocus()}
 
+/* ---- routes on the model: the walk plan, the critical path of the approved baseline and ASC's longest path, each drawn as a line that runs stage by stage ---- */
+const RTC={W:'#742781',C:'#1f4e9c',L:'#e5701a'},RT={p:'',sig:'',grp:null,segs:[],anch:[],boxes:[],endP:null,cur:-1,sel:false,play:0,raf:0,t0:0,last:0,live:0,rad:.7,size:300};
+const isRt=p=>p==='W'||p==='C'||p==='L',rtOf=p=>(window.PLAN&&window.PLAN.R&&window.PLAN.R[p])||null;
+function keyBox(keys){const b=new T.Box3(),t=new T.Box3();let n=0;for(const k of keys){const a=AK[k];if(!a)continue;for(const e of a.els){const g=e.mesh.geometry;if(!g.boundingBox)g.computeBoundingBox();t.copy(g.boundingBox).applyMatrix4(e.mesh.matrixWorld);b.union(t);n++}}return n?b:null}
+function rtClear(){if(RT.grp){scene.remove(RT.grp);RT.grp.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});RT.grp=null}RT.segs=[];RT.anch=[];RT.boxes=[];RT.endP=null}
+function rtBuild(){rtClear();const p=M.mode,R=rtOf(p);if(!R||!R.stages.length)return;scene.updateMatrixWorld();
+  const size=RT.size=new T.Vector3(G.q.max[0]-G.q.min[0],G.q.max[1]-G.q.min[1],G.q.max[2]-G.q.min[2]).length(),rad=RT.rad=Math.max(.45,size*.0026),lin=h=>new T.Color(h).convertSRGBToLinear(),
+    mat=(c,o)=>new T.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthTest:false,depthWrite:false,toneMapped:false,fog:false}),col=lin(RTC[p]),NC=[lin('#ffffff'),lin('#f2a516'),lin('#d40000')],sg=new T.SphereGeometry(1,18,12),grp=RT.grp=new T.Group();
+  // where each stage sits on the model
+  const SP=R.stages.map((s,i)=>{const pts=[];let bx=null;for(const n of s.nodes){const b=keyBox(n.keys);if(!b)continue;const c=b.getCenter(new T.Vector3());c.y=b.max.y+rad;pts.push({c,lv:n.lv});bx=bx?bx.union(b):b.clone()}RT.anch[i]=pts.length?pts[0].c:null;RT.boxes[i]=bx;return pts});
+  R.segs.forEach((seg,si)=>{const pts=[];for(const i of seg)for(const q of SP[i]){const l=pts[pts.length-1];if(l&&l.c.distanceTo(q.c)<rad*2){if(q.lv>l.lv)l.lv=q.lv}else pts.push({c:q.c.clone(),lv:q.lv})}
+    if(R.end&&si===R.segs.length-1&&pts.length){const e=pts[pts.length-1].c.clone();e.y=Math.max(e.y,G.q.max[1])+size*.05;RT.endP=e;pts.push({c:e,lv:R.end.lv,end:true})}
+    if(!pts.length)return;const S={curve:null,core:null,halo:null,nSeg:0,nodes:[],pulses:[],spd:.1};
+    if(pts.length>1){const curve=S.curve=new T.CatmullRomCurve3(pts.map(q=>q.c),false,'centripetal'),len=curve.getLength(),n=S.nSeg=Math.max(12,Math.min(1200,Math.round(len/(rad*1.6))));
+      S.core=new T.Mesh(new T.TubeGeometry(curve,n,rad,8,false),mat(col,.97));S.core.renderOrder=20;S.halo=new T.Mesh(new T.TubeGeometry(curve,n,rad*2.7,8,false),mat(col,.2));S.halo.renderOrder=19;grp.add(S.halo,S.core);
+      S.spd=1/Math.max(5,len/(size*.09));for(let j=0,m=Math.max(1,Math.min(4,Math.round(len/(size*.35))));j<m;j++){const pm=new T.Mesh(sg,mat(NC[0],.96));pm.scale.setScalar(rad*1.7);pm.renderOrder=22;pm.visible=false;grp.add(pm);S.pulses.push(pm)}}
+    let tot=0;const cum=[0];for(let j=1;j<pts.length;j++){tot+=pts[j].c.distanceTo(pts[j-1].c);cum.push(tot)}
+    pts.forEach((q,j)=>{const m=new T.Mesh(sg,mat(NC[q.lv],1)),base=rad*(q.end?3:q.lv===2?2.7:q.lv===1?2.2:1.7);m.position.copy(q.c);m.scale.setScalar(base);m.renderOrder=21;grp.add(m);S.nodes.push({m,u:tot?cum[j]/tot:0,lv:q.lv,base})});
+    RT.segs.push(S)});
+  grp.traverse(o=>{o.frustumCulled=false});scene.add(grp)}
+// the line draws itself from start to finish, then lights run along it; steps with a red alert beat
+function rtQuick(){renderer.setScissorTest(true);renderer.setViewport(0,0,W,H);renderer.setScissor(0,0,W,H);renderer.clear();renderer.render(scene,camera)}
+function rtWake(){RT.live=performance.now();if(RT.grp&&!RT.raf&&M.ready&&ui.view==='4d')RT.raf=requestAnimationFrame(rtTick)}
+function rtTick(now){RT.raf=0;if(!M.ready||!RT.grp||ui.view!=='4d'||!isRt(M.mode)||document.hidden)return;
+  // the lights rest a minute after the last touch, so a phone left on this tab is not kept busy
+  if(!RT.play&&now-RT.live>60000)return;
+  if(now-RT.last>=(coarse?50:32)){RT.last=now;const k=Math.min(1,(now-RT.t0)/2400),rev=1-Math.pow(1-k,2),t=now/1000,far=RT.size*.85;
+    for(const S of RT.segs){if(S.core){const n=Math.ceil(rev*S.nSeg)*48;S.core.geometry.setDrawRange(0,n);S.halo.geometry.setDrawRange(0,n)}
+      // the dots keep about the same size on screen, near or far; a step with a red alert beats
+      for(const nd of S.nodes){nd.m.visible=rev>=nd.u-.002;const z=Math.max(.4,Math.min(1.15,camera.position.distanceTo(nd.m.position)/far));nd.m.scale.setScalar(nd.base*z*(nd.lv===2?1+.2*Math.sin(t*5):1))}
+      S.pulses.forEach((m,j)=>{m.visible=k>=1;if(m.visible){m.position.copy(S.curve.getPointAt((t*S.spd+j/S.pulses.length)%1));m.scale.setScalar(RT.rad*1.7*Math.max(.45,Math.min(1.15,camera.position.distanceTo(m.position)/far)))}})}
+    if(!M.intro&&!pending&&W&&H)rtQuick()}
+  RT.raf=requestAnimationFrame(rtTick)}
+function rtSync(force){if(!M.ready)return;const p=M.mode,on=isRt(p),R=on?rtOf(p):null,sig=on?(R?R.sig:p+'|none|'+(window.PLAN?1:0)):'';
+  if(force||sig!==RT.sig){RT.sig=sig;RT.p=p;RT.cur=-1;RT.sel=false;RT.play=0;board.classList.toggle('rt',on);rtClear();if(R){rtBuild();RT.t0=RT.live=performance.now()}rtUI()}
+  if(RT.grp&&!RT.raf&&ui.view==='4d'&&performance.now()-RT.live<60000)RT.raf=requestAnimationFrame(rtTick)}
+// the numbers on the model: one per stage, at the place where the stage starts
+function rtMarks(v){const R=rtOf(v.p);if(!R||!RT.grp||RT.p!==v.p)return'';let h='';const q=new T.Vector3(),used=[],many=R.stages.length>30,
+    put=a=>{q.copy(a).project(camera);return q.z>1||q.x<-1||q.x>1||q.y<-1||q.y>1?null:[v.x+(q.x+1)/2*v.w,v.y+(1-q.y)/2*v.h]};
+  R.stages.forEach((s,i)=>{const a=RT.anch[i];if(!a)return;const xy=put(a);if(!xy)return;let[x,y]=xy;if(!many||i===RT.cur)for(let g=0;g<4&&used.some(u=>Math.abs(u[0]-x)<25&&Math.abs(u[1]-y)<23);g++)x+=26;used.push([x,y]);
+    h+=`<button type="button" class="rtm ${s.red?'r':s.amb?'a':'g'}${i===RT.cur?' on':''}${many&&i!==RT.cur?' sm':''}" data-rt="${i}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px" title="${esc(s.label)}">${i+1}</button>`});
+  if(RT.endP&&R.end){const xy=put(RT.endP);if(xy)h+=`<div class="rte ${R.end.lv?'r':'g'}" style="left:${xy[0].toFixed(1)}px;top:${xy[1].toFixed(1)}px"><b>${esc(R.end.t)}</b>${R.end.s?`<span>${esc(R.end.s)}</span>`:''}</div>`}
+  return h}
+// the panel beside the model: the same route as a flow of stages, and what is wrong at the stage in view
+function rtUI(){const el=$('#rt4');if(!el)return;const p=M.mode;if(!isRt(p)){el.style.display='none';el.innerHTML='';return}el.style.display='';const R=rtOf(p);
+  if(!R||!R.stages.length){el.innerHTML=`<div class="rtc"><div class="rth"><b>${esc(PR[p].name)}</b><span>${window.PLAN?(p==='W'?'No stop to check yet.':'Nothing to draw yet.')+' Upload ASC’s update in the Plan tab.':'Loading the programme…'}</span></div>${window.PLAN?'<div class="tools"><button class="btn pur" type="button" data-rtplan>Open the Plan tab</button></div>':''}</div>`;return}
+  const i=RT.cur,s=i>=0?R.stages[i]:null,cls=x=>x.red?'r':x.amb?'a':'g',what=p==='W'?'the walk':'the path';let lane='';
+  el.innerHTML=`<div class="rtc"><div class="rth"><b>${esc(R.name)}</b><span>${esc(R.sub)}</span></div>
+   <div class="rtcap ${s?cls(s):R.red?'r':'g'}">${s?`<b>${i+1}. ${esc(s.label)}</b><span>${esc([s.sub,s.line,s.dates].filter(Boolean).join(' · '))}</span>${s.red?`<span class="bad">${esc(s.badge||s.red+' with a red alert')}</span>`:s.amb?`<span class="wrn">${esc(s.badge||s.amb+' to check')}</span>`:''}${s.alert?`<p>${esc(s.alert)}</p>`:''}${RT.anch[i]?'':'<p>This stage is off site, so it is not on the model.</p>'}`
+     :`<b>${R.red?`${R.red} ${p==='W'?(R.red>1?'stops are':'stop is')+' priority 1':(R.red>1?'steps have':'step has')+' a red alert'}`:'No red alert'}</b><span>${esc(R.hint)}</span>${R.end?`<span class="${R.end.lv?'bad':''}">${esc(R.end.t)}${R.end.s?' · '+esc(R.end.s):''}</span>`:''}`}
+    <div class="tools"><button class="btn" type="button" data-rtp="-1" aria-label="Previous stage">◀</button><button class="btn" type="button" data-rtp="1" aria-label="Next stage">▶</button><button class="btn pur" type="button" id="rtplay">${RT.play?'❚❚ Stop':'▶ Play '+what}</button>${s?`<button class="btn" type="button" data-rto>${p==='W'?'Open this stop':'See the steps'}</button>${s.ref?`<button class="btn" type="button" data-rtw="${esc(s.ref)}">Walk it</button>`:''}<button class="btn" type="button" data-rtall>Whole route</button>`:''}</div></div>
+   <div class="rtrib">${R.stages.map((x,j)=>{const ln=x.lane&&x.lane!==lane?`<span class="rtl">${esc(x.lane)}</span>`:j?'<span class="arr" aria-hidden="true">→</span>':'';lane=x.lane||'';
+     return`${ln}<button type="button" class="rts ${cls(x)}${j===i?' on':''}" data-rt="${j}"><i>${j+1}</i><b>${esc(x.label)}</b>${x.red?`<em class="bad">${esc(x.tag||x.red+' red')}</em>`:x.amb?`<em class="wrn">${esc(x.tag||x.amb+' to check')}</em>`:x.tag?`<em>${esc(x.tag)}</em>`:''}</button>`}).join('')}${R.end?`<span class="arr" aria-hidden="true">→</span><span class="rts e ${R.end.lv?'r':'g'}"><b>${esc(R.end.t)}</b>${R.end.s?`<em class="bad">${esc(R.end.s)}</em>`:''}</span>`:''}</div></div>`;
+  const rib=el.querySelector('.rtrib'),on=el.querySelector('.rts.on');if(rib&&on){rib.scrollTop=on.offsetTop-rib.offsetTop-rib.clientHeight/2+on.clientHeight/2;rib.scrollLeft=on.offsetLeft-rib.offsetLeft-rib.clientWidth/2+on.clientWidth/2}}
+function rtHome(ms){const b=new T.Box3();for(const x of RT.boxes)if(x)b.union(x);if(RT.endP)b.expandByPoint(RT.endP);if(b.isEmpty()){goFocus(ms);return}fitView(b.expandByScalar(RT.rad*6),new T.Vector3(-.62,.46,.78),ms||1200)}
+function rtGo(i,ms){const R=rtOf(M.mode);if(!R||!M.ready)return;rtWake();RT.cur=i;RT.sel=i>=0&&!!RT.boxes[i];hideTip();if(M.focus.b!=='ALL'){M.focus={b:'ALL',z:null,lv:null};ground4();explorer()}rtUI();
+  const bx=i>=0?RT.boxes[i]:null;if(bx)fitView(bx.clone().expandByScalar(RT.rad*7),new T.Vector3(-.62,.4,.78).applyAxisAngle(new T.Vector3(0,1,0),(i%8)*.42-.6),ms||1300);else rtHome(ms||1300);draw()}
+function rtHalt(){if(RT.play){RT.play=0;rtUI();tl()}}
+// play: the camera flies the route stage by stage and stops at each one long enough to read it
+async function rtTour(){const R=rtOf(M.mode);if(!R||!R.stages.length||!M.ready)return;if(RT.play){rtHalt();return}const id=RT.play=performance.now(),wait=ms=>new Promise(r=>setTimeout(r,ms));tl();
+  rtGo(-1,900);await wait(1500);for(let i=0;i<R.stages.length&&RT.play===id;i++){rtGo(i,1500);await wait(RT.boxes[i]?4400:3000)}
+  if(RT.play===id){RT.play=0;rtGo(-1,1400);tl()}}
+function setMode(m){const press=()=>$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4===m)),go=()=>{stop();M.mode=m;press();hideTip();legend();if(M.focus.b!=='ALL'){M.focus={b:'ALL',z:null,lv:null};ground4();explorer()}rtSync();tl();draw();if(isRt(m)&&M.ready)rtHome(1200)};
+  if(M.ready)go();else{M.mode=m;press();ensure().then(()=>setTimeout(go,2700))}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&M.ready)rtWake()});
+document.addEventListener('pointerdown',e=>{if(M.ready&&isRt(M.mode)&&e.target.closest&&e.target.closest('#board4'))rtWake()},true);
+
 /* three.js and the model load only when the 4D tab opens */
 function loadJS(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)})}
 function ensure(){if(M.ready)return Promise.resolve();if(!M.loading)M.loading=(window.THREE?Promise.resolve():loadJS('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'))
@@ -305,12 +378,18 @@ function ensure(){if(M.ready)return Promise.resolve();if(!M.loading)M.loading=(w
   .then(()=>{compute();fly({p:camera.position.clone(),t:controls.target.clone()},HOME,2600)})
   .catch(e=>{M.loading=null;const l=$('#ld4');if(l)l.textContent=(e&&e.message&&/Sign in|Model/.test(e.message))?e.message:'The 3D model could not load. Check the internet connection and open the tab again.'});return M.loading}
 function render4(){if(!loaded)return;try{PLAN_UI.bg()}catch(e){}const c=ctx();$('#d4date').textContent='Walk of '+fmt(c.wk)+(c.isCur?', today '+fmt(c.date):'')+'. Real BIM model (BSBG Revit, Nov 2026).';
-  lay();legend();ensure().then(()=>{if(!M.ready)return;compute();tl();kpis();trades();behind();explorer();hideTip();size();if(!M.intro)draw()})}
+  lay();legend();ensure().then(()=>{if(!M.ready)return;compute();tl();kpis();trades();behind();explorer();hideTip();size();rtSync();if(!M.intro)draw()})}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.m4){M.mode=t.dataset.m4;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b===t));hideTip();legend();draw();return}
+  if(t.dataset.m4){stop();M.mode=t.dataset.m4;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b===t));hideTip();legend();if(isRt(M.mode)&&M.ready&&M.focus.b!=='ALL'){M.focus={b:'ALL',z:null,lv:null};ground4();explorer()}rtSync();tl();draw();if(isRt(M.mode)&&M.ready)rtHome(1200);return}
   if(t.dataset.l4){const k=t.dataset.l4;M.show[k]=!M.show[k];t.setAttribute('aria-pressed',M.show[k]);hideTip();draw();return}
   if(false){if(!M.ready)return;M.under=!M.under;t.setAttribute('aria-pressed',M.under);ground4();controls.maxPolarAngle=M.under?Math.PI*.85:Math.PI*.495;if(M.under&&HOME&&!M.intro){fly({p:camera.position.clone(),t:controls.target.clone()},{p:CTR.clone().add(new T.Vector3(-160,-25,190)),t:CTR.clone().add(new T.Vector3(0,-6,0))},1400)}else draw();return}
-  if(t.id==='play4'){play();return}
+  if(t.id==='play4'||t.id==='rtplay'){if(isRt(M.mode))rtTour();else play();return}
+  if(t.dataset.rt!==undefined){rtHalt();rtGo(+t.dataset.rt);return}
+  if(t.dataset.rtp){const R=rtOf(M.mode);if(!R||!R.stages.length)return;rtHalt();const n=R.stages.length,d=+t.dataset.rtp;rtGo(RT.cur<0?(d>0?0:n-1):Math.max(0,Math.min(n-1,RT.cur+d)));return}
+  if(t.dataset.rtall!==undefined){rtHalt();rtGo(-1);return}
+  if(t.dataset.rto!==undefined){const R=rtOf(M.mode),s=R&&R.stages[RT.cur];if(s){rtHalt();PLAN_UI.openStage(M.mode,s.id)}return}
+  if(t.dataset.rtw){rtHalt();hideTip();ui.due=false;openItem(t.dataset.rtw);return}
+  if(t.dataset.rtplan!==undefined){show('plan');return}
   if(t.id==='now4'){stop();M.day=null;prog();tl();kpis();trades();behind();draw();return}
   if(t.id==='home4'){if(!M.ready)return;M.focus={b:'ALL',z:null,lv:null};ground4();explorer();draw();goFocus(1200);return}
   if(t.dataset.b4!==undefined){if(!M.ready)return;setFocus({b:t.dataset.b4,z:null,lv:null});return}
@@ -321,7 +400,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   if(t.dataset.w4){const w=t.dataset.w4;hideTip();stop();if(BYREF[w]){ui.due=false;openItem(w);return}const [b,l]=w.split('|');ui.b=b;ui.l=l;ui.q='';ui.due=false;remember();show('walk');if(innerWidth<900)scrollTo({top:0});return}});
 document.addEventListener('input',e=>{if(e.target.id==='rng4'){stop();setDay(+e.target.value)}});
 document.addEventListener('change',e=>{if(e.target.id==='rng4'){trades();behind()}});
-function focusKey(key,mode){const go=()=>{const a=AK[key];if(!a)return;M.mode=mode||M.mode;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4===M.mode));legend();
+function focusKey(key,mode){const go=()=>{const a=AK[key];if(!a)return;M.mode=mode||M.mode;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4===M.mode));legend();rtSync();tl();if(isRt(M.mode)){const R=rtOf(M.mode),w=R&&R.byKey[key];if(w&&w.st.length){RT.cur=w.st[0];RT.sel=true;rtUI()}}
     const b=a.bld==='SITE'?'ALL':a.bld,lv=a.lv&&levelsFor(b).includes(a.lv)?a.lv:null;setFocus({b,z:b==='POD'?a.zone:null,lv})};
   if(M.ready)go();else ensure().then(()=>setTimeout(go,2700))}
-return{render:render4,draw,keysOf:it=>keysOf(it),facKeys,focusKey,setP:p=>{P=p}}})();
+return{render:render4,draw,keysOf:it=>keysOf(it),facKeys,focusKey,setMode,setP:p=>{P=p}}})();

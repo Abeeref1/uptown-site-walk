@@ -461,7 +461,27 @@ header.appbar .me{display:none!important}
 .pl3 .b3{background:#e8f1fb;border:1px solid #c5d9f0}.pl3 .b3 i{color:#1f4e9c}.pl3 .a3{background:#fff4e5;border:1px solid #f1d9b5}.pl3 .a3 i{color:#a8520b}.pl3 .w3{background:#f3ecf8;border:1px solid #dccbe8}.pl3 .w3 i{color:#6a2a7d}
 .cf{font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;border:1px solid}.cf.todo{color:#8a5a00;border-color:#e2b84a;background:#fff8e1}.cf.ok{color:#1d6b3c;border-color:#8fcfa8;background:#e7f4eb}.cf.no{color:#a30000;border-color:#e3a0a0;background:#fdecec}
 .plyard{margin:0;font-size:14px;background:#e8f1fb;border:1px solid #c5d9f0;border-radius:9px;padding:8px 11px}@media(max-width:560px){.pl3{grid-template-columns:1fr}}
-.pth,.pthal{display:grid;gap:10px;scroll-margin-top:130px}.pthal{margin-top:12px}.pth h3{margin:8px 0 2px;font:700 16px/1.2 'Barlow Semi Condensed',Barlow,sans-serif}
+.pth,.pthal{display:grid;gap:10px;scroll-margin-top:130px}.plc,.stg{scroll-margin-top:130px}
+.rt4{position:absolute;z-index:5;top:10px;right:10px;bottom:10px;width:min(310px,44%);display:flex;align-items:flex-start;pointer-events:none}
+.rtc{pointer-events:auto;width:100%;max-height:100%;display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);border:1px solid #e3dcea;border-radius:14px;padding:10px;box-shadow:0 12px 30px rgba(40,20,60,.16);color:#1e1e1e;font-size:14px}
+.rth b{display:block;font:700 18px/1.15 "Barlow Semi Condensed",Barlow,sans-serif}.rth span{font-size:12px;color:#555}
+.rtcap{border-radius:10px;padding:8px 10px;display:grid;gap:3px;border:1px solid #d9dfe7;border-inline-start:5px solid #58b17c;background:#f7faf8}
+.rtcap.r{border-color:#ecc5c5;border-inline-start-color:#c00000;background:#fff5f5}.rtcap.a{border-color:#ecd9a8;border-inline-start-color:#e2a019;background:#fffaf0}
+.rtcap b{font-size:15px;line-height:1.25}.rtcap span{font-size:12px;color:#555}.rtcap p{margin:2px 0 0;font-size:13px;line-height:1.35}
+.rtcap .bad,.rts .bad,.rte span{color:#a30000;font-weight:700}.rtcap .wrn,.rts .wrn{color:#8a5a00;font-weight:700}
+.rtc .tools{gap:6px}.rtc .tools .btn{min-height:36px;padding:4px 10px;font-size:13px}
+.rtrib{display:flex;flex-direction:column;gap:3px;overflow:auto;min-height:0;padding:2px}.rtrib .arr{align-self:center;transform:rotate(90deg);font-size:15px;line-height:.8;color:#8a8f96}
+.rtl{font:700 14px/1.2 "Barlow Semi Condensed",Barlow,sans-serif;color:#1f4e9c;margin-top:5px}
+.rts{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;align-items:center;text-align:start;border:1px solid #d9dfe7;border-inline-start:5px solid #58b17c;background:#fff;color:#1e1e1e;border-radius:9px;padding:6px 8px;font:inherit;font-size:13px;cursor:pointer}
+.rts.r{border-inline-start-color:#c00000}.rts.a{border-inline-start-color:#e2a019}.rts.on{outline:2px solid #742781;background:#f7f0fa}.rts.e{cursor:default;grid-template-columns:1fr}
+.rts i{grid-row:span 2;font-style:normal;width:24px;height:24px;border-radius:50%;background:#eef0f3;display:grid;place-items:center;font-weight:700;font-size:12px}.rts b{line-height:1.2;overflow-wrap:anywhere}.rts em{font-style:normal;font-size:12px;grid-column:2}
+.rtm{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;width:26px;height:26px;border-radius:50%;border:2px solid #2f7fd1;background:#fff;color:#1e1e1e;font:700 12px/1 Barlow,sans-serif;display:grid;place-items:center;padding:0;min-height:0;cursor:pointer;box-shadow:0 3px 10px rgba(30,20,50,.28)}
+.rtm.r{border-color:#c00000;animation:rtp 1.6s ease-out infinite}.rtm.a{border-color:#e2a019}.rtm.on{width:34px;height:34px;font-size:15px;background:#742781;color:#fff;border-color:#fff;z-index:2}.rtm.sm{width:12px;height:12px;font-size:0}
+@keyframes rtp{0%{box-shadow:0 0 0 0 rgba(192,0,0,.55),0 3px 10px rgba(30,20,50,.28)}100%{box-shadow:0 0 0 14px rgba(192,0,0,0),0 3px 10px rgba(30,20,50,.28)}}
+.rte{position:absolute;transform:translate(-50%,-125%);background:#fff;color:#1e1e1e;border:1px solid #d9dfe7;border-top:4px solid #58b17c;border-radius:9px;padding:5px 9px;font-size:13px;display:grid;gap:1px;text-align:center;box-shadow:0 6px 16px rgba(30,20,50,.2);white-space:nowrap}.rte.r{border-top-color:#c00000}
+@media(max-width:899px){.rt4{top:auto;left:8px;right:8px;bottom:8px;width:auto;align-items:flex-end}.rtc{max-height:42vh;padding:8px;gap:6px}.rth{display:none}.rtcap{padding:6px 8px;gap:2px}.rtrib{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:4px;flex:none}.rtrib .arr{transform:none}.rts{flex:none;max-width:190px;padding:4px 7px}.rtl{align-self:center;margin:0 4px;flex:none;white-space:nowrap}
+  .rtcap p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.rtc .tools{flex-wrap:nowrap;overflow-x:auto}.rtc .tools .btn{flex:none}.board4.rt .sel4{display:none!important}}
+@media(prefers-reduced-motion:reduce){.rtm.r{animation:none}}.pthal{margin-top:12px}.pth h3{margin:8px 0 2px;font:700 16px/1.2 'Barlow Semi Condensed',Barlow,sans-serif}
 .pal{list-style:none;margin:0;padding:0;display:grid;gap:6px}.pal li{display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.4;border-radius:9px;padding:8px 10px;border:1px solid;color:#1e1e1e}
 .pal .l2{background:#fdecec;border-color:#e3a0a0;border-inline-start:5px solid #c00000}.pal .l1{background:#fff8e1;border-color:#e2b84a;border-inline-start:5px solid #e2a019}.pal .l0{background:#f6f5f2;border-color:#dcdad3;border-inline-start:5px solid #9aa3ab}
 .pal .btn{margin-inline-start:auto;flex:none;min-height:32px;padding:4px 10px;font-size:13px;background:#fff;color:#1e1e1e}
@@ -537,8 +557,10 @@ button.stg{cursor:pointer}.stg.r{border-top-color:#c00000;background:#fff6f6}.st
       <div class="hd"><h2>4D: the real building, the walk vs the programme</h2><span class="src" id="d4date"></span></div>
       <div class="seg4" role="group" aria-label="What to show" id="seg4">
         <button type="button" data-m4="AT" aria-pressed="true">Actual vs Target</button>
-        <button type="button" data-m4="F" aria-pressed="false">Finished design</button>
         <button type="button" data-m4="W" aria-pressed="false">Walk plan</button>
+        <button type="button" data-m4="C" aria-pressed="false">Baseline critical path</button>
+        <button type="button" data-m4="L" aria-pressed="false">ASC longest path</button>
+        <button type="button" data-m4="F" aria-pressed="false">Finished design</button>
         <button type="button" data-m4="G" aria-pressed="false">Gap to target</button>
         <button type="button" data-m4="A" aria-pressed="false">Actual</button>
         <button type="button" data-m4="T" aria-pressed="false">Target (R1)</button>
@@ -552,13 +574,14 @@ button.stg{cursor:pointer}.stg.r{border-top-color:#c00000;background:#fff6f6}.st
       <div class="lab4" id="lab4"></div>
       <div class="tip4" id="tip4" role="dialog" aria-label="Area details"></div>
       <div class="sel4" id="sel4"></div>
+      <div class="rt4" id="rt4" style="display:none"></div>
       <div class="ld4" id="ld4">Loading the 3D model…</div>
     </div>
     <div class="box ctl4"><div class="tl4"><button type="button" class="btn pur" id="play4">▶ Play the programme</button><div class="rng4w"><input type="range" id="rng4" min="0" max="1" step="1" value="0" aria-label="Programme date"><i id="tmk4" title="Walk date"></i></div><span class="tld4" id="tld4"></span><button type="button" class="btn" id="now4">Walk date</button><button type="button" class="btn" id="home4">Reset view</button></div>
       <div class="lay4" id="lay4" role="group" aria-label="Trades shown"></div>
       <div class="lg4" id="lg4"></div></div>
     <div class="kp4" id="kp4"></div>
-    <p class="src" style="margin:6px 0 0">Drag to turn, pinch or scroll to zoom. Built parts show the real materials of the BIM model, parts in progress show orange, parts not started are faint. Press Play to build the programme week by week next to what the walk found. Tap any floor, façade or lift, then press Walk it to fill it.</p>
+    <p class="src" style="margin:6px 0 0">Drag to turn, pinch or scroll to zoom. Built parts show the real materials of the BIM model, parts in progress show orange, parts not started are faint. Press Play to build the programme week by week next to what the walk found. Tap any floor, façade or lift, then press Walk it to fill it. Walk plan, Baseline critical path and ASC longest path draw the route on the model, stage by stage: press a number to fly to it, or press Play to fly the whole route.</p>
     <div class="g4">
       <div class="box"><h2>By trade, areas in the walk</h2><div style="overflow-x:auto"><table id="tr4"></table></div>
         <p class="src" style="margin:8px 0 0">Actual = latest % typed in the walk, average of the items in each area. Programme % = what was done at 20 Nov (from the walk) plus the share of the remaining work that programme says is done by the walk date. Same areas in every column.</p></div>
@@ -987,7 +1010,7 @@ const D4=(()=>{
 let P={K:[],A:[]},G=null;
 const EP=Date.UTC(2025,0,1),day4=d=>Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-EP)/DAY);
 const dOf=n=>{const u=new Date(EP+n*DAY);return new Date(u.getUTCFullYear(),u.getUTCMonth(),u.getUTCDate())};
-const PR={W:{name:'Walk plan',col:'#c00000'},F:{name:'Finished design',col:'#0E6E73'},A:{name:'Actual (walk)',col:'#742781'},T:{name:'Target (R1)',idx:[0,1],col:'#c00000'},U:{name:'20 Nov update',idx:[4,5],col:'#1e1e1e'},B:{name:'Baseline',idx:[2,3],col:'#8A8178'}};
+const PR={W:{name:'Walk plan',col:'#742781'},C:{name:'Baseline critical path',col:'#1f4e9c'},L:{name:'ASC longest path',col:'#e5701a'},F:{name:'Finished design',col:'#0E6E73'},A:{name:'Actual (walk)',col:'#742781'},T:{name:'Target (R1)',idx:[0,1],col:'#c00000'},U:{name:'20 Nov update',idx:[4,5],col:'#1e1e1e'},B:{name:'Baseline',idx:[2,3],col:'#8A8178'}};
 const pcol=p=>p==='U'?'var(--ink)':p==='A'?'var(--pur)':PR[p].col;
 const LAYERS=[{k:'STR',name:'Structure',col:'#B8B2A7'},{k:'STA',name:'Stairs',col:'#7E776E'},{k:'FAC',name:'Façade',col:'#4F8FC9'},{k:'FIT',name:'Fit-out & MEP',col:'#0B5D63'},{k:'VT',name:'Lifts',col:'#6B4FA0'},{k:'LAND',name:'External',col:'#5E8C3A'}];
 const M={mode:'AT',show:{STR:true,STA:true,FAC:true,FIT:true,VT:true,LAND:true},focus:{b:'ALL',z:null,lv:null},under:false,ready:false,loading:null,pin:null,day:null,play:0,intro:0,shadowKey:''};
@@ -1054,7 +1077,7 @@ function prog(){const d=pday();
 /* colours */
 function look(a,p){const L=a.layer;
   if(p==='F')return L==='VT'?{col:C.VT1,op:.95}:{real:true,op:1};
-  if(p==='W'){const w=(window.PLAN&&window.PLAN.byKey||{})[a.key];if(w)return{col:w.pr===1?C.RED:w.pr===2?C.ORG:C.AMB,op:L==='FAC'?.7:.97,glow:w.pr===1};return L==='STR'||L==='FAC'?{col:C.GHOST,op:L==='FAC'?.05:.035,ghost:true}:null}
+  if(isRt(p)){const R=rtOf(p),w=R&&R.byKey[a.key];if(w){const dim=RT.sel&&RT.cur>=0&&RT.p===p&&!w.st.includes(RT.cur);return{col:w.pr===1?C.RED:w.pr===2?C.ORG:p==='W'?C.AMB:C.PATH,op:dim?.2:L==='FAC'?.7:.97,glow:w.pr===1&&!dim,ghost:dim}}return L==='STR'||L==='FAC'?{col:C.GHOST,op:L==='FAC'?.05:.035,ghost:true}:null}
   if(a.nop&&p!=='A')return{col:C.NOP,op:L==='FIT'?.55:.6};
   if(p==='G'){if(a.gap==null)return L==='STR'||L==='STA'||L==='FAC'?{col:C.HAZE,op:.06}:null;
     const col=a.gap>=-5?C.GRN:a.gap>=-15?C.ORG:C.RED;return{col,op:L==='FAC'?.55:L==='STR'?1:.9}}
@@ -1148,19 +1171,22 @@ function groundTex(){const cv=document.createElement('canvas');cv.width=cv.heigh
 function views(){const m=M.mode;if(m!=='AT')return[{p:m,x:0,y:0,w:W,h:H}];if(W<640){const h=H/2;return[{p:'A',x:0,y:0,w:W,h},{p:'T',x:0,y:h,w:W,h}]}const w=W/2;return[{p:'A',x:0,y:0,w,h:H},{p:'T',x:w,y:0,w,h:H}]}
 function setAspect(a){camera.aspect=a;camera.fov=2*Math.atan(Math.max(.40,.38/a))*180/Math.PI;camera.updateProjectionMatrix()}
 function size(){W=board.clientWidth;H=board.clientHeight;if(W&&H)renderer.setSize(W,H,false)}
-function draw(){if(pending||!M.ready)return;pending=true;requestAnimationFrame(render)}
+function draw(){if(!M.ready)return;rtSync();if(pending)return;pending=true;requestAnimationFrame(render)}
 const walked=()=>AREAS.filter(a=>a.A!=null&&a.T!=null),nops=()=>AREAS.filter(a=>a.nop);
 const mean=(l,f)=>l.length?l.reduce((s,a)=>s+f(a),0)/l.length:null;
 function render(){pending=false;if(!M.ready||ui.view!=='4d')return;if(!W)size();
-  renderer.setScissorTest(true);renderer.setClearColor(0x000000,0);let html='';const wl=walked(),vs=views();
+  renderer.setScissorTest(true);renderer.setClearColor(0x000000,0);let html='';const wl=walked(),vs=views(),rt=isRt(M.mode),ox=rt&&W>=900?Math.round(Math.min(170,W*.13)):0,oy=rt&&W<900?Math.round(Math.min(H*.3,(($('#rt4 .rtc')||{}).offsetHeight||0)*.5)):0;
+  // a route mode has its panel on the right (at the bottom on a phone), so the model is drawn a little to the left (or higher)
+  if(ox||oy)camera.setViewOffset(W,H,ox,oy,W,H);else if(camera.view&&camera.view.enabled)camera.clearViewOffset();
   const sk=[M.mode,pday(),M.focus.b,M.focus.z,M.focus.lv,Object.values(M.show).join(),WK,AREAS.length].join('|');
   vs.forEach((v,i)=>{paint(v.p);setAspect(v.w/v.h);
     if(!coarse){if(i===0&&M.shadowKey!==sk){renderer.shadowMap.needsUpdate=true;M.shadowKey=sk}}
     renderer.setViewport(v.x,H-v.y-v.h,v.w,v.h);renderer.setScissor(v.x,H-v.y-v.h,v.w,v.h);renderer.clear();renderer.render(scene,camera);
-    const nm=v.p==='G'?'Gap to target':PR[v.p].name,o=v.p==='G'||v.p==='F'||v.p==='W'?null:mean(wl,a=>v.p==='A'?a.A:a[v.p]);
-    const when=v.p==='A'?'walk of '+fmt(ctx().wk):v.p==='F'?'BSBG BIM model':v.p==='W'?((window.PLAN&&window.PLAN.issue)||(window.PLAN?'no programme uploaded':'loading the programme')):fmt(dOf(pday()));
-    html+=`<div class="vl4" style="left:${v.x+10}px;top:${v.y+10}px;border-inline-start:4px solid ${v.p==='G'?'var(--red)':pcol(v.p)}"><b>${esc(nm)}</b><span>${v.p==='W'?((window.PLAN&&window.PLAN.n)||0)+' stops to check · red first':v.p==='F'?'Towers 3 and 4, podium, basements':o==null?wl.filter(a=>a.gap<-15).length+' areas more than 15 pts behind':Math.round(o*100)+'% done'} · ${esc(when)}</span></div>`;
+    const nm=v.p==='G'?'Gap to target':PR[v.p].name,o=v.p==='G'||v.p==='F'||isRt(v.p)?null:mean(wl,a=>v.p==='A'?a.A:a[v.p]);
+    const when=v.p==='A'?'walk of '+fmt(ctx().wk):v.p==='F'?'BSBG BIM model':isRt(v.p)?(rtOf(v.p)?rtOf(v.p).sub:window.PLAN?'no programme uploaded':'loading the programme'):fmt(dOf(pday()));
+    html+=`<div class="vl4" style="left:${v.x+10}px;top:${v.y+10}px;border-inline-start:4px solid ${v.p==='G'?'var(--red)':pcol(v.p)}"><b>${esc(nm)}</b><span>${isRt(v.p)?(rtOf(v.p)?rtOf(v.p).red+(v.p==='W'?' priority 1 stops':' steps with a red alert'):'nothing yet'):v.p==='F'?'Towers 3 and 4, podium, basements':o==null?wl.filter(a=>a.gap<-15).length+' areas more than 15 pts behind':Math.round(o*100)+'% done'} · ${esc(when)}</span></div>`;
     for(const t of ['T3','T4']){if(M.focus.lv||(M.focus.b!=='ALL'&&M.focus.b!==t))continue;const tw=G.towers[t],q=new T.Vector3(tw.c[0],tw.top+4,tw.c[2]).project(camera);if(q.z<1&&q.x>-1&&q.x<1&&q.y>-1&&q.y<1)html+=`<div class="tg4" style="left:${v.x+(q.x+1)/2*v.w}px;top:${v.y+(1-q.y)/2*v.h}px">${t==='T3'?'Tower 3':'Tower 4'}</div>`}
+    if(isRt(v.p))html+=rtMarks(v);
     if(v.x>0)html+=`<div style="position:absolute;left:${v.x}px;top:0;bottom:0;width:1px;background:var(--line)"></div>`;
     if(v.y>0)html+=`<div style="position:absolute;top:${v.y}px;left:0;right:0;height:1px;background:var(--line)"></div>`});
   $('#lab4').innerHTML=html}
@@ -1180,8 +1206,9 @@ function goFocus(ms){const f=M.focus;const q=ptsOf(f.lv?a=>inScope(a)&&a.lv===f.
   if(q.box.isEmpty())return;const dir=f.lv?curDir(.75,1.05):f.b==='ALL'?new T.Vector3(-.62,.5,.78):curDir(.35,.75);fitView(q.box,dir,ms||1100,q.pts)}
 function frame(){const b=new T.Box3(new T.Vector3(...G.q.min),new T.Vector3(...G.q.max));CTR=b.getCenter(new T.Vector3());CTR.y=G.levels.P05;
   const R=b.getSize(new T.Vector3()).length()*.5;const tc=new T.Vector3((G.towers.T3.c[0]+G.towers.T4.c[0])/2,40,(G.towers.T3.c[2]+G.towers.T4.c[2])/2+12);HOME={t:tc,p:tc.clone().add(new T.Vector3(-.62,.5,.78).normalize().multiplyScalar(R*2.05))};const q=ptsOf(a=>a.bld!=='SITE'&&a.key!=='BR/GF/STR');const full=fitView(q.box,new T.Vector3(-.62,.5,.78),0,q.pts);if(full)HOME=full}
-function fly(from,to,ms){const t0=performance.now();M.intro=1;const s={p:from.p.clone(),t:from.t.clone()};
-  const step=now=>{const k=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-k,3);camera.position.lerpVectors(s.p,to.p,e);controls.target.lerpVectors(s.t,to.t,e);controls.update();render();if(k<1&&M.intro)requestAnimationFrame(step);else M.intro=0};
+let FLY=0;
+function fly(from,to,ms){const t0=performance.now(),id=++FLY;M.intro=1;const s={p:from.p.clone(),t:from.t.clone()};
+  const step=now=>{if(id!==FLY)return;const k=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-k,3);camera.position.lerpVectors(s.p,to.p,e);controls.target.lerpVectors(s.t,to.t,e);controls.update();render();if(k<1&&M.intro)requestAnimationFrame(step);else M.intro=0};
   requestAnimationFrame(step)}
 async function init(){T=THREE;P=window.P4D||P;canvas=$('#cv4');board=$('#board4');coarse=matchMedia('(pointer: coarse)').matches;
   renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.5:2));
@@ -1199,7 +1226,7 @@ async function init(){T=THREE;P=window.P4D||P;canvas=$('#cv4');board=$('#board4'
   if(!coarse){sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.4;Object.assign(sun.shadow.camera,{left:-190,right:190,top:190,bottom:-190,near:40,far:700});sun.shadow.camera.updateProjectionMatrix()}
   gMat=new T.MeshStandardMaterial({map:groundTex(),transparent:true,roughness:1,metalness:0,depthWrite:false,envMapIntensity:.25});
   ground=new T.Mesh(new T.CircleGeometry(620,72),gMat);ground.rotation.x=-Math.PI/2;ground.position.set(CTR.x,G.ground-.08,CTR.z);ground.receiveShadow=!coarse;ground.renderOrder=-1;scene.add(ground);
-  const c=h=>new T.Color(h).convertSRGBToLinear();Object.assign(C,{GLASS0:c('#9cc4ea'),FIT0:c('#a8ddd3'),FIT1:c('#0b5f66'),VT0:c('#D9CCEB'),VT1:c('#6B4FA0'),L0:c('#D8E5C7'),L1:c('#5E8C3A'),AMB:c('#F59A2F'),AMBG:c('#5a2a00'),HAZE:c('#9AA0A6'),GHOST:c('#8fa3b8'),NOP:c('#3E4A52'),GRN:c('#2e9e5b'),ORG:c('#e5701a'),RED:c('#c00000'),BLACK:new T.Color(0)});
+  const c=h=>new T.Color(h).convertSRGBToLinear();Object.assign(C,{GLASS0:c('#9cc4ea'),FIT0:c('#a8ddd3'),FIT1:c('#0b5f66'),VT0:c('#D9CCEB'),VT1:c('#6B4FA0'),L0:c('#D8E5C7'),L1:c('#5E8C3A'),AMB:c('#F59A2F'),AMBG:c('#5a2a00'),HAZE:c('#9AA0A6'),GHOST:c('#8fa3b8'),NOP:c('#3E4A52'),GRN:c('#2e9e5b'),ORG:c('#e5701a'),RED:c('#c00000'),PATH:c('#2f7fd1'),BLACK:new T.Color(0)});
   ray=new T.Raycaster();mouse=new T.Vector2();
   new ResizeObserver(()=>{size();draw()}).observe(board);
   canvas.addEventListener('pointermove',ev=>{if(ev.pointerType==='mouse'&&!M.pin&&!ev.buttons)pick(ev,false)});
@@ -1229,7 +1256,7 @@ function tipHTML(a){const gp=a.gap,cls=gp==null?'':gp>=-5?'g':gp>=-15?'o':'r';
   ${gp==null?'':`<tr><td>Gap to target</td><td class="n gp ${cls}">${gp>0?'+':''}${Math.round(gp)} pts</td><td></td></tr>`}</table>
   ${M.day!=null&&M.day!==DAY4?`<p class="src" style="margin:0 0 6px">Programme % read on ${fmt(dOf(pday()))}.</p>`:''}
   ${a.nop?'<p class="src" style="margin:0 0 8px;color:var(--red);font-weight:600">The walk says this is not finished, but ASC’s programme has no remaining activity for it.</p>':''}
-  ${(()=>{const w=(window.PLAN&&window.PLAN.byKey||{})[a.key];return w?`<div class="pl4"><b>Walk plan: ${w.stops.length} to check here</b>${w.stops.slice(0,3).map(st=>`<button type="button" class="plk" data-pl="${esc(st.key)}"><span class="pp p${st.pr}">P${st.pr}</span> ${esc(st.id||'Open item')} · ${esc(st.top)}</button>`).join('')}</div>`:''})()}
+  ${(()=>{const R=rtOf(isRt(M.mode)?M.mode:'W'),w=R&&R.byKey[a.key];return w?`<div class="pl4"><b>${esc(R.name)}: ${w.stops.length} to check here</b>${w.stops.slice(0,3).map(st=>`<button type="button" class="plk" data-pl="${esc(st.key)}"><span class="pp p${st.pr}">P${st.pr}</span> ${esc(st.id||'Open item')} · ${esc(st.top)}</button>`).join('')}</div>`:''})()}
   ${a.walk?`<button class="btn pur" type="button" data-w4="${esc(a.ref||a.walk)}">Walk it: ${esc(a.walk.replace('|',' · '))}</button>`:'<span class="src">No walk item here. Add one from the Walk tab if needed.</span>'}`}
 function showTip(a,x,y,pin){const t=$('#tip4');t.innerHTML=tipHTML(a);t.style.display='block';M.pin=pin?a:null;
   const tw=Math.min(330,W-20),th=t.offsetHeight||170;t.style.left=Math.max(10,Math.min(x+14,W-tw-10))+'px';t.style.top=Math.max(10,Math.min(y+14,H-th-10))+'px'}
@@ -1237,10 +1264,10 @@ function showTip(a,x,y,pin){const t=$('#tip4');t.innerHTML=tipHTML(a);t.style.di
 /* timeline: the programme week by week */
 function tl(){const r=$('#rng4');if(!r||!SPAN[1])return;r.min=SPAN[0];r.max=SPAN[1];r.value=pday();
   const d=pday();$('#tld4').innerHTML=`<b>${fmt(dOf(d))}</b>${d===DAY4?' · walk date':d<DAY4?' · before the walk':' · ahead'}`;
-  $('#play4').textContent=M.play?'❚❚ Pause':'▶ Play the programme';const pr=(d-SPAN[0])/(SPAN[1]-SPAN[0])*100;r.style.setProperty('--p',pr.toFixed(1)+'%');
+  $('#play4').textContent=isRt(M.mode)?(RT.play?'❚❚ Stop':'▶ Play '+(M.mode==='W'?'the walk':'the path')):M.play?'❚❚ Pause':'▶ Play the programme';const pr=(d-SPAN[0])/(SPAN[1]-SPAN[0])*100;r.style.setProperty('--p',pr.toFixed(1)+'%');
   const tm=$('#tmk4');if(tm)tm.style.left=((DAY4-SPAN[0])/(SPAN[1]-SPAN[0])*100).toFixed(2)+'%'}
 function setDay(d){M.day=Math.max(SPAN[0],Math.min(SPAN[1],Math.round(d)));if(M.day===DAY4)M.day=null;prog();tl();kpis();sel();draw()}
-function stop(){if(M.play){clearInterval(M.play);M.play=0;tl();trades();behind()}}
+function stop(){rtHalt();if(M.play){clearInterval(M.play);M.play=0;tl();trades();behind()}}
 function play(){if(M.play){stop();return}if(M.mode==='A'){M.mode='AT';$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4==='AT'));legend()}
   if(pday()>=SPAN[1]-7)M.day=SPAN[0];
   M.play=setInterval(()=>{const d=pday()+7;if(d>=SPAN[1]){setDay(SPAN[1]);stop();return}setDay(d)},coarse?190:120);tl()}
@@ -1257,6 +1284,8 @@ const nopHTML=()=>{const l=nops();return l.length?`<h3 style="margin:14px 0 4px;
 function behind(){const l=walked().filter(a=>a.gap<-5).sort((x,y)=>x.gap-y.gap).slice(0,12);
   $('#bh4').innerHTML=nopHTML();$('#bh4').insertAdjacentHTML('afterbegin',l.length?l.map(a=>`<button type="button" class="bh4" ${a.walk?`data-w4="${esc(a.ref||a.walk)}"`:''}><span><b>${esc(a.label)}</b></span><span class="go">Walk it</span><span class="d">${Math.round(a.gap)} pts</span><span class="m">Actual ${pc(a.A)}, target ${pc(a.T)}, 20 Nov update ${pc(a.U)}</span></button>`).join(''):'<div class="empty">No area is more than 5 points behind the target.</div>')}
 function legend(){const g=M.mode==='G';
+  if(isRt(M.mode)){const p=M.mode,w=p==='W';$('#lg4').innerHTML=[['#c00000',w?'Priority 1 stop':'Step with a red alert'],['#e5701a',w?'Priority 2 stop':'Step to check'],[w?'#F59A2F':'#2f7fd1',w?'Priority 3 stop':'On the path, no alert'],[RTC[p],w?'The walk, stop by stop in the order of the Plan tab':p==='C'?'The critical path of the approved baseline, in baseline order':'ASC’s longest path, in ASC’s own order'],['#8fa3b8','Faint: not on this route']]
+    .map(([c,t])=>`<span><span class="sw" style="background:${c}"></span> ${t}</span>`).join('');return}
   $('#lg4').innerHTML=(g?[['#2e9e5b','On target or ahead (within 5 pts)'],['#e5701a','Behind 5 to 15 pts'],['#c00000','Behind more than 15 pts']]:[['linear-gradient(135deg,#d6d2cb 50%,#7eaacc 50%)','Built: real materials from the BIM model'],['#F59A2F','In progress'],['#9cc4ea','Façade going up'],['linear-gradient(90deg,#a8ddd3,#0b5f66)','Fit-out & MEP (darker = further on)'],['#6B4FA0','Lifts'],['#8fa3b8','Faint: not started yet']])
     .map(([c,t])=>`<span><span class="sw" style="background:${c}"></span> ${t}</span>`).join('')+'<span><span class="sw" style="background:#9AA0A6;opacity:.5"></span> Grey haze: not in the walk yet</span><span><span class="sw" style="background:#3E4A52"></span> Slate: open on site, no activity in the programme</span>'}
 function lay(){$('#lay4').innerHTML=LAYERS.map(l=>`<button type="button" class="chip" data-l4="${l.k}" aria-pressed="${M.show[l.k]}"><span class="sw" style="background:${l.col}"></span>${l.name}</button>`).join('')
@@ -1282,6 +1311,73 @@ function sel(){const el=$('#sel4');if(!el)return;const f=M.focus;if(f.b==='ALL')
     <div class="tools">${s&&s.walk?`<button class="btn pur" type="button" data-w4="${esc(s.ref||s.walk)}">Walk it</button>`:''}${f.lv?`<button class="btn" type="button" data-lvstep="1">▲ Up</button><button class="btn" type="button" data-lvstep="-1">▼ Down</button>`:''}<button class="btn" type="button" data-b4="ALL">Whole site</button></div>`}
 function setFocus(nf,fly){Object.assign(M.focus,nf);hideTip();ground4();explorer();draw();if(fly!==false)goFocus()}
 
+/* ---- routes on the model: the walk plan, the critical path of the approved baseline and ASC's longest path, each drawn as a line that runs stage by stage ---- */
+const RTC={W:'#742781',C:'#1f4e9c',L:'#e5701a'},RT={p:'',sig:'',grp:null,segs:[],anch:[],boxes:[],endP:null,cur:-1,sel:false,play:0,raf:0,t0:0,last:0,live:0,rad:.7,size:300};
+const isRt=p=>p==='W'||p==='C'||p==='L',rtOf=p=>(window.PLAN&&window.PLAN.R&&window.PLAN.R[p])||null;
+function keyBox(keys){const b=new T.Box3(),t=new T.Box3();let n=0;for(const k of keys){const a=AK[k];if(!a)continue;for(const e of a.els){const g=e.mesh.geometry;if(!g.boundingBox)g.computeBoundingBox();t.copy(g.boundingBox).applyMatrix4(e.mesh.matrixWorld);b.union(t);n++}}return n?b:null}
+function rtClear(){if(RT.grp){scene.remove(RT.grp);RT.grp.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});RT.grp=null}RT.segs=[];RT.anch=[];RT.boxes=[];RT.endP=null}
+function rtBuild(){rtClear();const p=M.mode,R=rtOf(p);if(!R||!R.stages.length)return;scene.updateMatrixWorld();
+  const size=RT.size=new T.Vector3(G.q.max[0]-G.q.min[0],G.q.max[1]-G.q.min[1],G.q.max[2]-G.q.min[2]).length(),rad=RT.rad=Math.max(.45,size*.0026),lin=h=>new T.Color(h).convertSRGBToLinear(),
+    mat=(c,o)=>new T.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthTest:false,depthWrite:false,toneMapped:false,fog:false}),col=lin(RTC[p]),NC=[lin('#ffffff'),lin('#f2a516'),lin('#d40000')],sg=new T.SphereGeometry(1,18,12),grp=RT.grp=new T.Group();
+  // where each stage sits on the model
+  const SP=R.stages.map((s,i)=>{const pts=[];let bx=null;for(const n of s.nodes){const b=keyBox(n.keys);if(!b)continue;const c=b.getCenter(new T.Vector3());c.y=b.max.y+rad;pts.push({c,lv:n.lv});bx=bx?bx.union(b):b.clone()}RT.anch[i]=pts.length?pts[0].c:null;RT.boxes[i]=bx;return pts});
+  R.segs.forEach((seg,si)=>{const pts=[];for(const i of seg)for(const q of SP[i]){const l=pts[pts.length-1];if(l&&l.c.distanceTo(q.c)<rad*2){if(q.lv>l.lv)l.lv=q.lv}else pts.push({c:q.c.clone(),lv:q.lv})}
+    if(R.end&&si===R.segs.length-1&&pts.length){const e=pts[pts.length-1].c.clone();e.y=Math.max(e.y,G.q.max[1])+size*.05;RT.endP=e;pts.push({c:e,lv:R.end.lv,end:true})}
+    if(!pts.length)return;const S={curve:null,core:null,halo:null,nSeg:0,nodes:[],pulses:[],spd:.1};
+    if(pts.length>1){const curve=S.curve=new T.CatmullRomCurve3(pts.map(q=>q.c),false,'centripetal'),len=curve.getLength(),n=S.nSeg=Math.max(12,Math.min(1200,Math.round(len/(rad*1.6))));
+      S.core=new T.Mesh(new T.TubeGeometry(curve,n,rad,8,false),mat(col,.97));S.core.renderOrder=20;S.halo=new T.Mesh(new T.TubeGeometry(curve,n,rad*2.7,8,false),mat(col,.2));S.halo.renderOrder=19;grp.add(S.halo,S.core);
+      S.spd=1/Math.max(5,len/(size*.09));for(let j=0,m=Math.max(1,Math.min(4,Math.round(len/(size*.35))));j<m;j++){const pm=new T.Mesh(sg,mat(NC[0],.96));pm.scale.setScalar(rad*1.7);pm.renderOrder=22;pm.visible=false;grp.add(pm);S.pulses.push(pm)}}
+    let tot=0;const cum=[0];for(let j=1;j<pts.length;j++){tot+=pts[j].c.distanceTo(pts[j-1].c);cum.push(tot)}
+    pts.forEach((q,j)=>{const m=new T.Mesh(sg,mat(NC[q.lv],1)),base=rad*(q.end?3:q.lv===2?2.7:q.lv===1?2.2:1.7);m.position.copy(q.c);m.scale.setScalar(base);m.renderOrder=21;grp.add(m);S.nodes.push({m,u:tot?cum[j]/tot:0,lv:q.lv,base})});
+    RT.segs.push(S)});
+  grp.traverse(o=>{o.frustumCulled=false});scene.add(grp)}
+// the line draws itself from start to finish, then lights run along it; steps with a red alert beat
+function rtQuick(){renderer.setScissorTest(true);renderer.setViewport(0,0,W,H);renderer.setScissor(0,0,W,H);renderer.clear();renderer.render(scene,camera)}
+function rtWake(){RT.live=performance.now();if(RT.grp&&!RT.raf&&M.ready&&ui.view==='4d')RT.raf=requestAnimationFrame(rtTick)}
+function rtTick(now){RT.raf=0;if(!M.ready||!RT.grp||ui.view!=='4d'||!isRt(M.mode)||document.hidden)return;
+  // the lights rest a minute after the last touch, so a phone left on this tab is not kept busy
+  if(!RT.play&&now-RT.live>60000)return;
+  if(now-RT.last>=(coarse?50:32)){RT.last=now;const k=Math.min(1,(now-RT.t0)/2400),rev=1-Math.pow(1-k,2),t=now/1000,far=RT.size*.85;
+    for(const S of RT.segs){if(S.core){const n=Math.ceil(rev*S.nSeg)*48;S.core.geometry.setDrawRange(0,n);S.halo.geometry.setDrawRange(0,n)}
+      // the dots keep about the same size on screen, near or far; a step with a red alert beats
+      for(const nd of S.nodes){nd.m.visible=rev>=nd.u-.002;const z=Math.max(.4,Math.min(1.15,camera.position.distanceTo(nd.m.position)/far));nd.m.scale.setScalar(nd.base*z*(nd.lv===2?1+.2*Math.sin(t*5):1))}
+      S.pulses.forEach((m,j)=>{m.visible=k>=1;if(m.visible){m.position.copy(S.curve.getPointAt((t*S.spd+j/S.pulses.length)%1));m.scale.setScalar(RT.rad*1.7*Math.max(.45,Math.min(1.15,camera.position.distanceTo(m.position)/far)))}})}
+    if(!M.intro&&!pending&&W&&H)rtQuick()}
+  RT.raf=requestAnimationFrame(rtTick)}
+function rtSync(force){if(!M.ready)return;const p=M.mode,on=isRt(p),R=on?rtOf(p):null,sig=on?(R?R.sig:p+'|none|'+(window.PLAN?1:0)):'';
+  if(force||sig!==RT.sig){RT.sig=sig;RT.p=p;RT.cur=-1;RT.sel=false;RT.play=0;board.classList.toggle('rt',on);rtClear();if(R){rtBuild();RT.t0=RT.live=performance.now()}rtUI()}
+  if(RT.grp&&!RT.raf&&ui.view==='4d'&&performance.now()-RT.live<60000)RT.raf=requestAnimationFrame(rtTick)}
+// the numbers on the model: one per stage, at the place where the stage starts
+function rtMarks(v){const R=rtOf(v.p);if(!R||!RT.grp||RT.p!==v.p)return'';let h='';const q=new T.Vector3(),used=[],many=R.stages.length>30,
+    put=a=>{q.copy(a).project(camera);return q.z>1||q.x<-1||q.x>1||q.y<-1||q.y>1?null:[v.x+(q.x+1)/2*v.w,v.y+(1-q.y)/2*v.h]};
+  R.stages.forEach((s,i)=>{const a=RT.anch[i];if(!a)return;const xy=put(a);if(!xy)return;let[x,y]=xy;if(!many||i===RT.cur)for(let g=0;g<4&&used.some(u=>Math.abs(u[0]-x)<25&&Math.abs(u[1]-y)<23);g++)x+=26;used.push([x,y]);
+    h+=`<button type="button" class="rtm ${s.red?'r':s.amb?'a':'g'}${i===RT.cur?' on':''}${many&&i!==RT.cur?' sm':''}" data-rt="${i}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px" title="${esc(s.label)}">${i+1}</button>`});
+  if(RT.endP&&R.end){const xy=put(RT.endP);if(xy)h+=`<div class="rte ${R.end.lv?'r':'g'}" style="left:${xy[0].toFixed(1)}px;top:${xy[1].toFixed(1)}px"><b>${esc(R.end.t)}</b>${R.end.s?`<span>${esc(R.end.s)}</span>`:''}</div>`}
+  return h}
+// the panel beside the model: the same route as a flow of stages, and what is wrong at the stage in view
+function rtUI(){const el=$('#rt4');if(!el)return;const p=M.mode;if(!isRt(p)){el.style.display='none';el.innerHTML='';return}el.style.display='';const R=rtOf(p);
+  if(!R||!R.stages.length){el.innerHTML=`<div class="rtc"><div class="rth"><b>${esc(PR[p].name)}</b><span>${window.PLAN?(p==='W'?'No stop to check yet.':'Nothing to draw yet.')+' Upload ASC’s update in the Plan tab.':'Loading the programme…'}</span></div>${window.PLAN?'<div class="tools"><button class="btn pur" type="button" data-rtplan>Open the Plan tab</button></div>':''}</div>`;return}
+  const i=RT.cur,s=i>=0?R.stages[i]:null,cls=x=>x.red?'r':x.amb?'a':'g',what=p==='W'?'the walk':'the path';let lane='';
+  el.innerHTML=`<div class="rtc"><div class="rth"><b>${esc(R.name)}</b><span>${esc(R.sub)}</span></div>
+   <div class="rtcap ${s?cls(s):R.red?'r':'g'}">${s?`<b>${i+1}. ${esc(s.label)}</b><span>${esc([s.sub,s.line,s.dates].filter(Boolean).join(' · '))}</span>${s.red?`<span class="bad">${esc(s.badge||s.red+' with a red alert')}</span>`:s.amb?`<span class="wrn">${esc(s.badge||s.amb+' to check')}</span>`:''}${s.alert?`<p>${esc(s.alert)}</p>`:''}${RT.anch[i]?'':'<p>This stage is off site, so it is not on the model.</p>'}`
+     :`<b>${R.red?`${R.red} ${p==='W'?(R.red>1?'stops are':'stop is')+' priority 1':(R.red>1?'steps have':'step has')+' a red alert'}`:'No red alert'}</b><span>${esc(R.hint)}</span>${R.end?`<span class="${R.end.lv?'bad':''}">${esc(R.end.t)}${R.end.s?' · '+esc(R.end.s):''}</span>`:''}`}
+    <div class="tools"><button class="btn" type="button" data-rtp="-1" aria-label="Previous stage">◀</button><button class="btn" type="button" data-rtp="1" aria-label="Next stage">▶</button><button class="btn pur" type="button" id="rtplay">${RT.play?'❚❚ Stop':'▶ Play '+what}</button>${s?`<button class="btn" type="button" data-rto>${p==='W'?'Open this stop':'See the steps'}</button>${s.ref?`<button class="btn" type="button" data-rtw="${esc(s.ref)}">Walk it</button>`:''}<button class="btn" type="button" data-rtall>Whole route</button>`:''}</div></div>
+   <div class="rtrib">${R.stages.map((x,j)=>{const ln=x.lane&&x.lane!==lane?`<span class="rtl">${esc(x.lane)}</span>`:j?'<span class="arr" aria-hidden="true">→</span>':'';lane=x.lane||'';
+     return`${ln}<button type="button" class="rts ${cls(x)}${j===i?' on':''}" data-rt="${j}"><i>${j+1}</i><b>${esc(x.label)}</b>${x.red?`<em class="bad">${esc(x.tag||x.red+' red')}</em>`:x.amb?`<em class="wrn">${esc(x.tag||x.amb+' to check')}</em>`:x.tag?`<em>${esc(x.tag)}</em>`:''}</button>`}).join('')}${R.end?`<span class="arr" aria-hidden="true">→</span><span class="rts e ${R.end.lv?'r':'g'}"><b>${esc(R.end.t)}</b>${R.end.s?`<em class="bad">${esc(R.end.s)}</em>`:''}</span>`:''}</div></div>`;
+  const rib=el.querySelector('.rtrib'),on=el.querySelector('.rts.on');if(rib&&on){rib.scrollTop=on.offsetTop-rib.offsetTop-rib.clientHeight/2+on.clientHeight/2;rib.scrollLeft=on.offsetLeft-rib.offsetLeft-rib.clientWidth/2+on.clientWidth/2}}
+function rtHome(ms){const b=new T.Box3();for(const x of RT.boxes)if(x)b.union(x);if(RT.endP)b.expandByPoint(RT.endP);if(b.isEmpty()){goFocus(ms);return}fitView(b.expandByScalar(RT.rad*6),new T.Vector3(-.62,.46,.78),ms||1200)}
+function rtGo(i,ms){const R=rtOf(M.mode);if(!R||!M.ready)return;rtWake();RT.cur=i;RT.sel=i>=0&&!!RT.boxes[i];hideTip();if(M.focus.b!=='ALL'){M.focus={b:'ALL',z:null,lv:null};ground4();explorer()}rtUI();
+  const bx=i>=0?RT.boxes[i]:null;if(bx)fitView(bx.clone().expandByScalar(RT.rad*7),new T.Vector3(-.62,.4,.78).applyAxisAngle(new T.Vector3(0,1,0),(i%8)*.42-.6),ms||1300);else rtHome(ms||1300);draw()}
+function rtHalt(){if(RT.play){RT.play=0;rtUI();tl()}}
+// play: the camera flies the route stage by stage and stops at each one long enough to read it
+async function rtTour(){const R=rtOf(M.mode);if(!R||!R.stages.length||!M.ready)return;if(RT.play){rtHalt();return}const id=RT.play=performance.now(),wait=ms=>new Promise(r=>setTimeout(r,ms));tl();
+  rtGo(-1,900);await wait(1500);for(let i=0;i<R.stages.length&&RT.play===id;i++){rtGo(i,1500);await wait(RT.boxes[i]?4400:3000)}
+  if(RT.play===id){RT.play=0;rtGo(-1,1400);tl()}}
+function setMode(m){const press=()=>$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4===m)),go=()=>{stop();M.mode=m;press();hideTip();legend();if(M.focus.b!=='ALL'){M.focus={b:'ALL',z:null,lv:null};ground4();explorer()}rtSync();tl();draw();if(isRt(m)&&M.ready)rtHome(1200)};
+  if(M.ready)go();else{M.mode=m;press();ensure().then(()=>setTimeout(go,2700))}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&M.ready)rtWake()});
+document.addEventListener('pointerdown',e=>{if(M.ready&&isRt(M.mode)&&e.target.closest&&e.target.closest('#board4'))rtWake()},true);
+
 /* three.js and the model load only when the 4D tab opens */
 function loadJS(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)})}
 function ensure(){if(M.ready)return Promise.resolve();if(!M.loading)M.loading=(window.THREE?Promise.resolve():loadJS('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'))
@@ -1289,12 +1385,18 @@ function ensure(){if(M.ready)return Promise.resolve();if(!M.loading)M.loading=(w
   .then(()=>{compute();fly({p:camera.position.clone(),t:controls.target.clone()},HOME,2600)})
   .catch(e=>{M.loading=null;const l=$('#ld4');if(l)l.textContent=(e&&e.message&&/Sign in|Model/.test(e.message))?e.message:'The 3D model could not load. Check the internet connection and open the tab again.'});return M.loading}
 function render4(){if(!loaded)return;try{PLAN_UI.bg()}catch(e){}const c=ctx();$('#d4date').textContent='Walk of '+fmt(c.wk)+(c.isCur?', today '+fmt(c.date):'')+'. Real BIM model (BSBG Revit, Nov 2026).';
-  lay();legend();ensure().then(()=>{if(!M.ready)return;compute();tl();kpis();trades();behind();explorer();hideTip();size();if(!M.intro)draw()})}
+  lay();legend();ensure().then(()=>{if(!M.ready)return;compute();tl();kpis();trades();behind();explorer();hideTip();size();rtSync();if(!M.intro)draw()})}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.m4){M.mode=t.dataset.m4;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b===t));hideTip();legend();draw();return}
+  if(t.dataset.m4){stop();M.mode=t.dataset.m4;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b===t));hideTip();legend();if(isRt(M.mode)&&M.ready&&M.focus.b!=='ALL'){M.focus={b:'ALL',z:null,lv:null};ground4();explorer()}rtSync();tl();draw();if(isRt(M.mode)&&M.ready)rtHome(1200);return}
   if(t.dataset.l4){const k=t.dataset.l4;M.show[k]=!M.show[k];t.setAttribute('aria-pressed',M.show[k]);hideTip();draw();return}
   if(false){if(!M.ready)return;M.under=!M.under;t.setAttribute('aria-pressed',M.under);ground4();controls.maxPolarAngle=M.under?Math.PI*.85:Math.PI*.495;if(M.under&&HOME&&!M.intro){fly({p:camera.position.clone(),t:controls.target.clone()},{p:CTR.clone().add(new T.Vector3(-160,-25,190)),t:CTR.clone().add(new T.Vector3(0,-6,0))},1400)}else draw();return}
-  if(t.id==='play4'){play();return}
+  if(t.id==='play4'||t.id==='rtplay'){if(isRt(M.mode))rtTour();else play();return}
+  if(t.dataset.rt!==undefined){rtHalt();rtGo(+t.dataset.rt);return}
+  if(t.dataset.rtp){const R=rtOf(M.mode);if(!R||!R.stages.length)return;rtHalt();const n=R.stages.length,d=+t.dataset.rtp;rtGo(RT.cur<0?(d>0?0:n-1):Math.max(0,Math.min(n-1,RT.cur+d)));return}
+  if(t.dataset.rtall!==undefined){rtHalt();rtGo(-1);return}
+  if(t.dataset.rto!==undefined){const R=rtOf(M.mode),s=R&&R.stages[RT.cur];if(s){rtHalt();PLAN_UI.openStage(M.mode,s.id)}return}
+  if(t.dataset.rtw){rtHalt();hideTip();ui.due=false;openItem(t.dataset.rtw);return}
+  if(t.dataset.rtplan!==undefined){show('plan');return}
   if(t.id==='now4'){stop();M.day=null;prog();tl();kpis();trades();behind();draw();return}
   if(t.id==='home4'){if(!M.ready)return;M.focus={b:'ALL',z:null,lv:null};ground4();explorer();draw();goFocus(1200);return}
   if(t.dataset.b4!==undefined){if(!M.ready)return;setFocus({b:t.dataset.b4,z:null,lv:null});return}
@@ -1305,10 +1407,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   if(t.dataset.w4){const w=t.dataset.w4;hideTip();stop();if(BYREF[w]){ui.due=false;openItem(w);return}const [b,l]=w.split('|');ui.b=b;ui.l=l;ui.q='';ui.due=false;remember();show('walk');if(innerWidth<900)scrollTo({top:0});return}});
 document.addEventListener('input',e=>{if(e.target.id==='rng4'){stop();setDay(+e.target.value)}});
 document.addEventListener('change',e=>{if(e.target.id==='rng4'){trades();behind()}});
-function focusKey(key,mode){const go=()=>{const a=AK[key];if(!a)return;M.mode=mode||M.mode;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4===M.mode));legend();
+function focusKey(key,mode){const go=()=>{const a=AK[key];if(!a)return;M.mode=mode||M.mode;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m4===M.mode));legend();rtSync();tl();if(isRt(M.mode)){const R=rtOf(M.mode),w=R&&R.byKey[key];if(w&&w.st.length){RT.cur=w.st[0];RT.sel=true;rtUI()}}
     const b=a.bld==='SITE'?'ALL':a.bld,lv=a.lv&&levelsFor(b).includes(a.lv)?a.lv:null;setFocus({b,z:b==='POD'?a.zone:null,lv})};
   if(M.ready)go();else ensure().then(()=>setTimeout(go,2700))}
-return{render:render4,draw,keysOf:it=>keysOf(it),facKeys,focusKey,setP:p=>{P=p}}})();
+return{render:render4,draw,keysOf:it=>keysOf(it),facKeys,focusKey,setMode,setP:p=>{P=p}}})();
 
 /* ---------- v2: home, guided walk, one-tap no change ---------- */
 const IC={
@@ -1767,9 +1869,35 @@ function view(){const o=PL.o,inB=x=>o.b==='All'||x.b===o.b,rows=PL.rows.filter(r
   if(o.sort==='route')places=places.slice().sort((a,b)=>bOrd(a.b)-bOrd(b.b)||lOrd(a.l)-lOrd(b.l)||b.score-a.score);
   return{places,off,quick,nAll:all.length,nRows:rows.length,nLoose:loose.length}}
 const shownIn=(g,quick)=>PL.open[g.id]?g.rows:g.rows.slice(0,quick?QF:8);
-function publish(v){v=v||(PL.sum?view():{places:[]});const by={},add=(k,pr,o)=>{const w=by[k]||(by[k]={pr:3,stops:[]});w.pr=Math.min(w.pr,pr);w.stops.push(o)};
-  for(const g of v.places){for(const r of g.rows)for(const k of r.keys)add(k,r.pr,{key:r.key,id:String(r.it.w||'').slice(0,44),pr:r.pr,top:r.top});for(const s of g.loose)for(const k of s.keys)add(k,s.pr,s)}
-  const cm=(PL.list||[]).find(x=>x.id===PL.cur);window.PLAN={byKey:by,n:v.places.length,issue:cm?`ASC’s update, data date ${fD(cm.dd)}`:''};try{D4.draw()}catch(e){}}
+// what the 4D model draws: the walk plan and the two paths, each as stages in order with the areas of the model they touch
+function publish(v){v=v||(PL.sum?view():{places:[]});const cm=(PL.list||[]).find(x=>x.id===PL.cur),iss=cm?`ASC’s update, data date ${fD(cm.dd)}`:'',P=PL.sum?PL.paths:null,pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`,cut=s=>{s=String(s||'');return s.length>230?s.slice(0,227)+'…':s};
+  const mk=(name,sub,hint)=>({name,sub,hint,stages:[],segs:[],byKey:{},n:0,red:0,end:null,sig:''}),
+    add=(R,keys,pr,o)=>{for(const k of keys){const x=R.byKey[k]||(R.byKey[k]={pr:3,stops:[],st:[]});x.pr=Math.min(x.pr,pr);if(x.stops.length<8)x.stops.push(o);if(!x.st.includes(o.s))x.st.push(o.s)}},
+    seal=(R,p)=>{R.sig=p+'|'+PL.cur+'|'+PL.prev+'|'+R.stages.map(s=>s.id+':'+s.nodes.length+':'+s.red+':'+s.amb).join(',');return R},
+    worst=ss=>{const b=ss.find(s=>s.red);return b?{s:b,z:b.al.find(z=>z.lv===2&&z.t)||b.al.find(z=>z.lv===2)}:null};
+  // on the model the walk runs in walking order: building by building, bottom to top
+  const W=mk('Walk plan',`${pl(v.places.length,'stop')}${iss?' · '+iss:''}`,'The stops in walking order: building by building, bottom to top. Press a number to fly to it.');
+  v.places.slice().sort((a,b)=>bOrd(a.b)-bOrd(b.b)||lOrd(a.l)-lOrd(b.l)||b.score-a.score).forEach((g,i)=>{const ks=new Set(),t=g.rows[0],l=g.loose[0];let red=0,amb=0;
+    for(const r of g.rows){for(const k of r.keys)ks.add(k);if(r.pr===1)red++;else if(r.pr===2)amb++;add(W,r.keys,r.pr,{key:r.key,id:String(r.it.w||'').slice(0,44),pr:r.pr,top:r.top,s:i})}
+    for(const s of g.loose){for(const k of s.keys)ks.add(k);add(W,s.keys,s.pr,{key:s.key,id:s.id,pr:s.pr,top:s.top,s:i})}
+    W.stages.push({id:g.id,label:g.label,sub:'Priority '+g.pr,tag:'Priority '+g.pr,badge:red?`${red} priority 1 walk item${red>1?'s':''}`:amb?`${amb} priority 2 walk item${amb>1?'s':''}`:'',line:g.rows.length?pl(g.rows.length,'walk item')+' to check':`${g.loose.length} ASC activit${g.loose.length===1?'y':'ies'} with no walk item`,dates:'',red,amb,
+      alert:cut(t&&t.rs[0]?`${t.it.w}: ${t.rs[0].t}`:l?l.rs[0].t:''),nodes:[{keys:[...ks],lv:g.pr===1?2:g.pr===2?1:0}],ref:t?t.it.r:''})});
+  W.segs=[W.stages.map((_,i)=>i)];W.n=W.stages.length;W.red=W.stages.filter(s=>s.nodes[0].lv===2).length;const R={W:seal(W,'W')};
+  if(P){const L=mk(P.lp.name,`${pl(P.lp.n,'open step')} · data date ${fD(PL.sum.dd)}`,'ASC’s own chain to its finish date, in ASC’s order. Press a number to fly to that stage.');
+    P.lp.stages.forEach((g,i)=>{const nodes=[];let ref='';for(const s of g.steps){if(!ref&&s.its[0])ref=s.its[0].r;if(s.a.k&&s.a.k.length){const pr=s.red?1:s.amb?2:3;nodes.push({keys:s.a.k,lv:s.red?2:s.amb?1:0});add(L,s.a.k,pr,{key:s.key,id:s.a.i,pr,top:P.lp.name,s:i})}}
+      const b=worst(g.steps);L.stages.push({id:g.id,label:g.label,sub:g.sub,line:pl(g.n,'step')+(g.nA?` · ${g.nA} in progress`:''),dates:(g.from?fD(g.from):'')+(g.to?' to '+fD(g.to):''),red:g.red,amb:g.amb,alert:cut(b?`${b.s.a.i}: ${b.z.t||b.z.s}`:''),nodes,ref})});
+    L.segs=[L.stages.map((_,i)=>i)];L.n=P.lp.n;L.red=P.lp.red;if(P.lp.end)L.end={t:`ASC’s finish ${fD(P.lp.end)}`,s:P.lp.late>0?`${P.lp.late} days late`:'',lv:P.lp.late>0?2:0};R.L=seal(L,'L');
+    const C=mk('Baseline critical path',`${pl(P.bc.open,'open walk item')} · approved baseline`,'The yardstick. Each building runs in baseline date order. Press a number to fly to that stage.');let ci=0;
+    for(const ln of P.bc.lanes){const seg=[];for(const g of ln.stages){if(!g.steps.length)continue;const nodes=[];
+        for(const s of g.steps){const pr=s.red?1:s.amb?2:3;if(s.r.keys.length){nodes.push({keys:s.r.keys,lv:s.red?2:s.amb?1:0});add(C,s.r.keys,pr,{key:s.key,id:String(s.it.w||'').slice(0,44),pr,top:'Baseline critical path',s:ci})}}
+        const b=worst(g.steps);C.stages.push({id:g.id,lane:ln.b,label:`${ln.b} · ${g.label}`,sub:g.sub,line:`${pl(g.n,'walk item')} · ${g.done} done`,dates:(g.from?fD(g.from):'')+(g.to?' to '+fD(g.to):''),red:g.red,amb:g.amb,
+          alert:cut(b?`${b.s.it.w} (${b.s.r.plab}): ${b.z.t||b.z.s}`:''),nodes,ref:g.steps[0].it.r});seg.push(ci++)}
+      if(seg.length)C.segs.push(seg)}
+    C.n=P.bc.open;C.red=P.bc.red;R.C=seal(C,'C')}
+  window.PLAN={byKey:W.byKey,n:v.places.length,issue:iss,R};try{D4.draw()}catch(e){}}
+// the 4D view asks the Plan tab to open one stop or one stage of a path
+function openStage(p,id){if(p==='W'){if(PL.o.mode==='paths')PL.o.mode='quick';show('plan');setTimeout(()=>{const el=[...document.querySelectorAll('#v-plan .plc')].find(x=>x.dataset.plp===id);if(el){el.scrollIntoView({block:'start'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1700)}},60);return}
+  PL.o.mode='paths';PL.pst[id]=true;show('plan');setTimeout(()=>{const el=[...document.querySelectorAll('#v-plan .stg')].find(x=>x.dataset.pts===id);if(el)el.scrollIntoView({block:'start'})},60)}
 const locTxt=s=>s.items.length?s.items.slice(0,2).map(i=>`${i.b} · ${i.l} · ${i.w}`).join('; ')+(s.items.length>2?` (+${s.items.length-2} more)`:''):s.keys.length?s.keys.slice(0,2).map(keyLabel).join('; ')+(s.keys.length>2?` (+${s.keys.length-2})`:''):s.site?'Site work with no walk item':'Off site: raise at the meeting';
 const PIN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const CONF={todo:['To confirm','todo'],ok:['Confirmed on the walk','ok'],no:['Not confirmed','no']};
@@ -1791,7 +1919,7 @@ function icard(r){const it=r.it,cf=CONF[r.conf],n=r.g?r.g.finds.length:0,open=PL
   <div class="tools"><button class="btn pur" type="button" data-plw="${esc(it.r)}">Walk it</button><button class="btn" type="button" data-plc="${esc(r.key)}">Compare</button>${r.keys[0]?`<button class="btn" type="button" data-pl4="${esc(r.key)}">See in 4D</button>`:''}${n?`<button class="btn" type="button" data-pla="${esc(r.key)}">${open?'Hide':'Show'} ASC’s ${n} flagged activit${n>1?'ies':'y'}</button>`:''}</div>
   ${open&&n?`<ul class="plfs sub">${r.g.finds.slice(0,25).map(fcard).join('')}</ul>${n>25?`<p class="src">The 25 that matter most of ${n}. Compare shows the full list.</p>`:''}`:''}</li>`}
 function pcard(g,i,quick){const list=shownIn(g,quick),n=g.rows.length,m=g.loose.length,lo=PL.loose[g.id],lim=quick?QF:8;
-  return`<article class="plc p${g.pr}"><div class="plt"><span class="pp p${g.pr}">P${g.pr}</span><b class="aid">Stop ${i+1}</b><span class="an">${esc(g.label)}</span>${g.bcrit?'<span class="crt">Baseline critical path</span>':''}${g.lp?'<span class="crt c2">ASC longest path</span>':''}</div>
+  return`<article class="plc p${g.pr}" data-plp="${esc(g.id)}"><div class="plt"><span class="pp p${g.pr}">P${g.pr}</span><b class="aid">Stop ${i+1}</b><span class="an">${esc(g.label)}</span>${g.bcrit?'<span class="crt">Baseline critical path</span>':''}${g.lp?'<span class="crt c2">ASC longest path</span>':''}</div>
   <div class="ploc">${PIN}<span>${n?`${n} walk item${n>1?'s':''} to check`:'No walk item here'}${m?` · ${m} ASC activit${m>1?'ies':'y'} with no walk item`:''}</span></div>
   ${n?`<ul class="plfs">${list.map(icard).join('')}</ul>`:''}
   ${n>list.length?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show all ${n} walk items here</button>`:PL.open[g.id]&&n>lim?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show fewer</button>`:''}
@@ -2015,11 +2143,6 @@ function pathsHTML(){const P=PL.paths;if(!P)return'';const lp=P.lp,bc=P.bc,ms=P.
   ${fl.n?`<div class="box pth" id="pth-fl"><div class="hd"><h2>ASC’s critical work by float</h2><span class="src">Open activities in ASC’s update with float of 0 or less: ${num(fl.n)}. This is a list, not a path. The chain that drives ASC’s finish is the longest path above.</span></div>
    <div style="overflow-x:auto"><table class="plt3"><thead><tr><th>Where</th><th>Open, float 0 or less</th><th>In progress now</th><th>Lowest float</th><th>On the longest path</th></tr></thead><tbody>${fl.rows.map(o=>`<tr><td style="white-space:normal">${esc(o.b)}</td><td><b>${num(o.n)}</b></td><td>${num(o.act)}</td><td>${o.min} d</td><td>${num(o.lp)}</td></tr>`).join('')}</tbody></table></div>
    <div class="tools"><button class="btn" type="button" id="plfc">Show this work on the deep walk</button></div></div>`:''}`}
-// the 4D view can show a path the same way it shows the walk plan
-function publishPath(w){const P=PL.paths;if(!P)return;const by={},add=(k,pr,o)=>{const x=by[k]||(by[k]={pr:3,stops:[]});x.pr=Math.min(x.pr,pr);x.stops.push(o)};let n=0;
-  if(w==='lp')for(const s of P.lp.steps){n++;const pr=s.red?1:s.amb?2:3;for(const k of s.a.k||[])add(k,pr,{key:s.key,id:s.a.i,pr,top:P.lp.name})}
-  else for(const ln of P.bc.lanes)for(const g of ln.stages)for(const s of g.steps){n++;const pr=s.red?1:s.amb?2:3;for(const k of s.r.keys)add(k,pr,{key:s.key,id:String(s.it.w||'').slice(0,44),pr,top:'Baseline critical path'})}
-  window.PLAN={byKey:by,n,issue:w==='lp'?`${P.lp.name}, data date ${fD(PL.sum.dd)}`:'critical path of the approved baseline'};try{D4.draw()}catch(e){}}
 
 /* ---- upload: any number of XER, Excel or zip files; each programme inside is read, packed small and saved ---- */
 function pack(r){if(!r.wbs){const ix=new Map();r.wbs=[];for(const a of r.acts){const k=(a.w||[]).join('\u0001');let i=ix.get(k);if(i==null){i=r.wbs.length;ix.set(k,i);r.wbs.push(a.w||[])}a.wi=i}}
@@ -2120,16 +2243,16 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-plx
   if(t.id==='ploffm'){PL.offN+=50;render();return}
   if(t.dataset.pts!==undefined){PL.pst[t.dataset.pts]=!PL.pst[t.dataset.pts];render();return}
   if(t.dataset.ptg){const id=t.dataset.ptg;if(PL.o.mode!=='paths'){PL.o.mode='paths';render()}setTimeout(()=>{const el=document.getElementById('pth-'+id);if(el)el.scrollIntoView({block:'start'})},30);return}
-  if(t.dataset.pl4k){const k=t.dataset.pl4k;$('#plov').classList.remove('show');publishPath(t.dataset.pw==='bc'?'bc':'lp');show('4d');D4.focusKey(k,'W');return}
-  if(t.id==='pl4lp'||t.id==='pl4bc'){publishPath(t.id==='pl4bc'?'bc':'lp');show('4d');D4.focusKey&&setTimeout(()=>{const b=$('#seg4 button[data-m4="W"]');if(b)b.click()},300);return}
+  if(t.dataset.pl4k){const k=t.dataset.pl4k;$('#plov').classList.remove('show');show('4d');D4.focusKey(k,t.dataset.pw==='bc'?'C':'L');return}
+  if(t.id==='pl4lp'||t.id==='pl4bc'){show('4d');D4.setMode(t.id==='pl4bc'?'C':'L');return}
   if(t.id==='plfc'){PL.o.mode='deep';PL.o.cat='crit';PL.o.b='All';render();window.scrollTo({top:0,behavior:'smooth'});return}
   if(t.id==='plre'){refresh();return}
   const ck=t.dataset.plc||t.dataset.pl;if(ck){if(ck.startsWith('R:'))openRow(ck);else openCmp(ck);return}
   if(t.dataset.plw){$('#plov').classList.remove('show');ui.due=false;openItem(t.dataset.plw);return}
   if(t.dataset.pl4){const k4=t.dataset.pl4,x=k4.startsWith('R:')?PL.rowAll.get(k4.slice(2)):PL.stops.find(s=>s.key===k4)||PL.xs[k4];$('#plov').classList.remove('show');publish();show('4d');if(x&&x.keys[0])D4.focusKey(x.keys[0],'W');return}
-  if(t.id==='pl4all'){publish();show('4d');D4.focusKey&&setTimeout(()=>{const b=$('#seg4 button[data-m4="W"]');if(b)b.click()},300);return}
+  if(t.id==='pl4all'){publish();show('4d');D4.setMode('W');return}
   if(t.id==='plxl'){excel();return}});
-return{render:tab,bg,tagAct,readXER,compute,view,PL}})();
+return{render:tab,bg,tagAct,readXER,compute,view,PL,openStage}})();
 
 /* ---------- start ---------- */
 SW.data().then(list=>{ITEMS=list;BYREF={};for(const it of ITEMS)BYREF[it.r]=it;loaded=true;computeAll();if(!ui.l||!levelsOf(ui.b).includes(ui.l))pickFloor();rerender();
