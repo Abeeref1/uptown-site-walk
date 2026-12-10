@@ -6,6 +6,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const PORT = +(process.env.PORT || 8080);
 const BASE = (process.env.BASE || '/uptown-phase-2').replace(/\/+$/, '');
@@ -102,6 +103,24 @@ const pub = u => ({ id: u.id, name: u.name, role: u.role });
 /* ---------- programme issues ---------- */
 const PROG_DIR = F('prog'); try { fs.mkdirSync(PROG_DIR, { recursive: true }); } catch (e) {}
 let PROG = readJSON('prog.json', { list: [] });
+
+// Save an uploaded programme straight to disk as gzip. It is never parsed or held in memory here, so its size does not matter.
+// enc 'gzip': the browser already compressed it (checked by unzipping on the fly). enc 'json': compressed here on the way to disk.
+function saveProg(req, file, enc, limit) {
+  return new Promise((ok, no) => {
+    const tmp = file + '.part', out = fs.createWriteStream(tmp);
+    let n = 0, raw = 0, head = '', over = false, left = 2;
+    const fail = e => { if (over) return; over = true; try { req.unpipe(); } catch (x) {} try { out.destroy(); } catch (x) {} try { fs.unlinkSync(tmp); } catch (x) {} no(e); };
+    const part = () => { if (--left === 0 && !over) { over = true; ok({ bytes: n, raw, head, tmp }); } };
+    const peek = c => { if (head.length < 64) head += c.toString('latin1', 0, 64 - head.length); raw += c.length; if (raw > 1.5e9) fail(new Error('too big')); };
+    req.on('data', c => { n += c.length; if (n > limit) { fail(new Error('too big')); req.destroy(); } });
+    req.on('error', fail); req.on('aborted', () => fail(new Error('aborted'))); req.on('close', () => { if (!req.complete) fail(new Error('aborted')); }); out.on('error', fail); out.on('finish', part);
+    if (enc === 'gzip') { const gun = zlib.createGunzip(); gun.on('data', peek); gun.on('error', () => fail(new Error('bad file'))); gun.on('end', part); req.pipe(out); req.pipe(gun); }
+    else { const gz = zlib.createGzip({ level: 6 }); gz.on('error', fail); req.on('data', peek); req.on('end', part); req.pipe(gz).pipe(out); }
+  });
+}
+const progFile = id => { const g = path.join(PROG_DIR, id + '.json.gz'); return fs.existsSync(g) ? g : path.join(PROG_DIR, id + '.json'); };
+const progDrop = id => { for (const e of ['.json.gz', '.json']) { try { fs.renameSync(path.join(PROG_DIR, id + e), path.join(PROG_DIR, id + '.deleted' + e)); } catch (x) {} } };
 
 /* ---------- email: walk updates and escalations ---------- */
 const MAIL_KEY = process.env.RESEND_API_KEY || '';
@@ -325,10 +344,32 @@ async function apiRoute(req, res, p, q) {
   if (p === 'prog' && req.method === 'GET') return json(res, 200, { list: PROG.list });
   if (p.startsWith('prog/') && req.method === 'GET') {
     const id = p.slice(5); if (!/^[\w-]{6,40}$/.test(id) || !PROG.list.find(x => x.id === id)) return json(res, 404, { error: 'Issue not found.' });
-    try { return send(res, 200, fs.readFileSync(path.join(PROG_DIR, id + '.json')), 'application/json', { 'Cache-Control': 'private, max-age=86400' }); } catch (e) { return json(res, 404, { error: 'Issue file missing.' }); }
+    const f = progFile(id); if (!fs.existsSync(f)) return json(res, 404, { error: 'Issue file missing.' });
+    res.writeHead(200, { 'Content-Type': 'application/json', ...SEC, 'Cache-Control': 'private, max-age=86400', ...(f.endsWith('.gz') ? { 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding' } : {}) });
+    return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
   }
   if (p === 'prog' && req.method === 'POST') {
     if (u.role === 'viewer') return json(res, 403, { error: 'View only.' });
+    if (req.headers['x-prog-meta']) {
+      let m; try { m = JSON.parse(decodeURIComponent(String(req.headers['x-prog-meta']))); } catch (e) { return json(res, 400, { error: 'The programme could not be read.' }); }
+      const n = Math.round(+m.n) || 0; if (n < 5) return json(res, 400, { error: 'No activities found in this file.' });
+      if (n > 600000) return json(res, 400, { error: 'Too many activities in one file.' });
+      const now = new Date(), base = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15), id = PROG.list.some(x => x.id === base) ? base + '-' + crypto.randomBytes(2).toString('hex') : base;
+      const day = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : undefined;
+      const meta = { id, v: 2, name: String(m.name || 'Programme').slice(0, 120), proj: String(m.proj || '').slice(0, 120), dd: day(m.dd) || now.toISOString().slice(0, 10), src: m.src === 'xer' ? 'xer' : 'xlsx', n,
+        projects: Math.round(+m.projects) || 1, fin: day(m.fin), pfin: day(m.pfin), by: u.id, byName: u.name, at: now.toISOString() };
+      const file = path.join(PROG_DIR, id + '.json.gz'); let r;
+      try { r = await saveProg(req, file, req.headers['x-prog-enc'] === 'gzip' ? 'gzip' : 'json', 150e6); }
+      catch (e) { return json(res, e.message === 'too big' ? 413 : 400, { error: e.message === 'too big' ? 'This programme is too large to save.' : 'The programme did not arrive whole. Check the signal and upload it again.' }); }
+      if (!/^\{"v":2,"meta":/.test(r.head)) { try { fs.unlinkSync(r.tmp); } catch (x) {} return json(res, 400, { error: 'The programme could not be read.' }); }
+      fs.renameSync(r.tmp, file); meta.bytes = r.bytes;
+      // the same file uploaded before (same name, data date and size): the new copy replaces it
+      for (const x of PROG.list.filter(x => x.name === meta.name && x.dd === meta.dd && x.n === meta.n)) progDrop(x.id);
+      PROG.list = PROG.list.filter(x => !(x.name === meta.name && x.dd === meta.dd && x.n === meta.n));
+      PROG.list.push(meta); PROG.list.sort((a, c) => (a.dd + a.at).localeCompare(c.dd + c.at)); writeJSON('prog.json', PROG);
+      console.log(`programme issue ${id} uploaded by ${u.id}: ${n} activities, data date ${meta.dd}, ${(r.bytes / 1e6).toFixed(1)} MB sent, ${(r.raw / 1e6).toFixed(1)} MB unpacked`);
+      return json(res, 200, { ok: true, meta });
+    }
     let b; try { b = JSON.parse((await body(req, 25e6)).toString() || '{}'); } catch (e) { return json(res, 400, { error: 'The programme could not be read.' }); }
     const acts = Array.isArray(b.acts) ? b.acts : []; if (acts.length < 5) return json(res, 400, { error: 'No activities found in this file.' });
     if (acts.length > 30000) return json(res, 400, { error: 'Too many activities in one file.' });
@@ -343,7 +384,7 @@ async function apiRoute(req, res, p, q) {
   if (p.startsWith('prog/') && req.method === 'DELETE') {
     if (u.role !== 'admin') return json(res, 403, { error: 'Admin only.' });
     const id = p.slice(5); PROG.list = PROG.list.filter(x => x.id !== id); writeJSON('prog.json', PROG);
-    try { fs.renameSync(path.join(PROG_DIR, id + '.json'), path.join(PROG_DIR, id + '.deleted.json')); } catch (e) {}
+    if (/^[\w-]{6,40}$/.test(id)) progDrop(id);
     return json(res, 200, { ok: true, list: PROG.list });
   }
   if (p === 'users') {

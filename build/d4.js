@@ -174,7 +174,7 @@ function render(){pending=false;if(!M.ready||ui.view!=='4d')return;if(!W)size();
     if(!coarse){if(i===0&&M.shadowKey!==sk){renderer.shadowMap.needsUpdate=true;M.shadowKey=sk}}
     renderer.setViewport(v.x,H-v.y-v.h,v.w,v.h);renderer.setScissor(v.x,H-v.y-v.h,v.w,v.h);renderer.clear();renderer.render(scene,camera);
     const nm=v.p==='G'?'Gap to target':PR[v.p].name,o=v.p==='G'||v.p==='F'||v.p==='W'?null:mean(wl,a=>v.p==='A'?a.A:a[v.p]);
-    const when=v.p==='A'?'walk of '+fmt(ctx().wk):v.p==='F'?'BSBG BIM model':v.p==='W'?((window.PLAN&&window.PLAN.issue)||'no programme uploaded'):fmt(dOf(pday()));
+    const when=v.p==='A'?'walk of '+fmt(ctx().wk):v.p==='F'?'BSBG BIM model':v.p==='W'?((window.PLAN&&window.PLAN.issue)||(window.PLAN?'no programme uploaded':'loading the programme')):fmt(dOf(pday()));
     html+=`<div class="vl4" style="left:${v.x+10}px;top:${v.y+10}px;border-inline-start:4px solid ${v.p==='G'?'var(--red)':pcol(v.p)}"><b>${esc(nm)}</b><span>${v.p==='W'?((window.PLAN&&window.PLAN.n)||0)+' stops to check · red first':v.p==='F'?'Towers 3 and 4, podium, basements':o==null?wl.filter(a=>a.gap<-15).length+' areas more than 15 pts behind':Math.round(o*100)+'% done'} · ${esc(when)}</span></div>`;
     for(const t of ['T3','T4']){if(M.focus.lv||(M.focus.b!=='ALL'&&M.focus.b!==t))continue;const tw=G.towers[t],q=new T.Vector3(tw.c[0],tw.top+4,tw.c[2]).project(camera);if(q.z<1&&q.x>-1&&q.x<1&&q.y>-1&&q.y<1)html+=`<div class="tg4" style="left:${v.x+(q.x+1)/2*v.w}px;top:${v.y+(1-q.y)/2*v.h}px">${t==='T3'?'Tower 3':'Tower 4'}</div>`}
     if(v.x>0)html+=`<div style="position:absolute;left:${v.x}px;top:0;bottom:0;width:1px;background:var(--line)"></div>`;
@@ -245,7 +245,7 @@ function tipHTML(a){const gp=a.gap,cls=gp==null?'':gp>=-5?'g':gp>=-15?'o':'r';
   ${gp==null?'':`<tr><td>Gap to target</td><td class="n gp ${cls}">${gp>0?'+':''}${Math.round(gp)} pts</td><td></td></tr>`}</table>
   ${M.day!=null&&M.day!==DAY4?`<p class="src" style="margin:0 0 6px">Programme % read on ${fmt(dOf(pday()))}.</p>`:''}
   ${a.nop?'<p class="src" style="margin:0 0 8px;color:var(--red);font-weight:600">The walk says this is not finished, but ASC’s programme has no remaining activity for it.</p>':''}
-  ${(()=>{const w=(window.PLAN&&window.PLAN.byKey||{})[a.key];return w?`<div class="pl4"><b>Walk plan: ${w.stops.length} stop${w.stops.length>1?'s':''}</b>${w.stops.slice(0,3).map(st=>`<button type="button" class="plk" data-pl="${esc(st.key)}"><span class="pp p${st.pr}">P${st.pr}</span> ${esc(st.id||'Open item')} · ${esc(st.top)}</button>`).join('')}</div>`:''})()}
+  ${(()=>{const w=(window.PLAN&&window.PLAN.byKey||{})[a.key];return w?`<div class="pl4"><b>Walk plan: ${w.stops.length} to check here</b>${w.stops.slice(0,3).map(st=>`<button type="button" class="plk" data-pl="${esc(st.key)}"><span class="pp p${st.pr}">P${st.pr}</span> ${esc(st.id||'Open item')} · ${esc(st.top)}</button>`).join('')}</div>`:''})()}
   ${a.walk?`<button class="btn pur" type="button" data-w4="${esc(a.ref||a.walk)}">Walk it: ${esc(a.walk.replace('|',' · '))}</button>`:'<span class="src">No walk item here. Add one from the Walk tab if needed.</span>'}`}
 function showTip(a,x,y,pin){const t=$('#tip4');t.innerHTML=tipHTML(a);t.style.display='block';M.pin=pin?a:null;
   const tw=Math.min(330,W-20),th=t.offsetHeight||170;t.style.left=Math.max(10,Math.min(x+14,W-tw-10))+'px';t.style.top=Math.max(10,Math.min(y+14,H-th-10))+'px'}
@@ -304,7 +304,7 @@ function ensure(){if(M.ready)return Promise.resolve();if(!M.loading)M.loading=(w
   .then(()=>THREE.OrbitControls?0:loadJS('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js')).then(init)
   .then(()=>{compute();fly({p:camera.position.clone(),t:controls.target.clone()},HOME,2600)})
   .catch(e=>{M.loading=null;const l=$('#ld4');if(l)l.textContent=(e&&e.message&&/Sign in|Model/.test(e.message))?e.message:'The 3D model could not load. Check the internet connection and open the tab again.'});return M.loading}
-function render4(){if(!loaded)return;const c=ctx();$('#d4date').textContent='Walk of '+fmt(c.wk)+(c.isCur?', today '+fmt(c.date):'')+'. Real BIM model (BSBG Revit, Nov 2026).';
+function render4(){if(!loaded)return;try{PLAN_UI.bg()}catch(e){}const c=ctx();$('#d4date').textContent='Walk of '+fmt(c.wk)+(c.isCur?', today '+fmt(c.date):'')+'. Real BIM model (BSBG Revit, Nov 2026).';
   lay();legend();ensure().then(()=>{if(!M.ready)return;compute();tl();kpis();trades();behind();explorer();hideTip();size();if(!M.intro)draw()})}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.m4){M.mode=t.dataset.m4;$$('#seg4 button').forEach(b=>b.setAttribute('aria-pressed',b===t));hideTip();legend();draw();return}

@@ -1,13 +1,14 @@
 /* ---------- walk planner: ASC's programme issue vs the walk and the previous issue ---------- */
 const PLAN_UI=(()=>{
-const PL={list:null,docs:{},cur:'',prev:'',stops:[],sum:null,busy:'',err:'',o:{mode:'quick',b:'All',cat:'all',sort:'pri',q:''},open:null};
-const GEN=new Set(['works','work','level','levels','area','areas','floor','installation','install','final','first','second','third','fix','tower','zone','podium','basement','complete','completion','general','including','other','room','rooms','services','system','systems','testing','with','from','grid']),QUICK=20,PODL=['B3','B2','B1','GF','P01','P02','P03','P04','P05'],ZP=['Z5A','Z5B','Z1','Z3','Z4','Z2'];
-const CATS={claim:'Claim vs walk',crit:'Critical',open:'Open from last walk',missed:'Missed or moved',odd:'Unusual progress',gone:'Disappeared'};
-const VERIFY={claim:'Compare the two percentages and their dates. If ASC reports far more than the team recorded, check what was installed in between and ask for the inspection or handover reference.',
+const PL={list:null,docs:{},cur:'',prev:'',stops:[],sum:null,busy:'',err:'',note:'',o:{mode:'quick',b:'All',cat:'all',sort:'pri',q:''},open:{},offN:30,cs:null};
+const GEN=new Set(['works','work','level','levels','area','areas','floor','installation','install','final','first','second','third','fix','tower','zone','podium','basement','complete','completion','general','including','other','room','rooms','services','system','systems','testing','with','from','grid']),QUICK=12,QF=4,PODL=['B3','B2','B1','GF','P01','P02','P03','P04','P05'],ZP=['Z5A','Z5B','Z1','Z3','Z4','Z2'];
+const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const CATS={claim:'Claim to verify',crit:'Critical',open:'Open from last walk',missed:'Missed or moved',odd:'Unusual progress',gone:'Disappeared'};
+const VERIFY={claim:'Compare the percentages and their dates. Where ASC reports far more than the team recorded, or reports a finish, check what is installed and ask for the inspection or handover reference.',
   crit:'Check the workface, access, outstanding approvals and remaining duration. Ask: can the next trade start here?',
   open:'Revisit the same location and check whether the agreed action was carried out.',
-  missed:'Check finishes due by Wednesday, forecasts pushed back since the previous issue, and activities reopened after a reported finish.',
-  odd:'Recount big gains, verify progress reductions and future-dated actuals, and check starts recorded before a finish-to-start predecessor finished.',
+  missed:'Check finishes due by the next walk, starts and finishes the last issue promised that did not happen, forecasts pushed back, and activities reopened after a reported finish.',
+  odd:'Recount big gains, verify progress reductions and future-dated actuals, and check work reported in progress or finished while its predecessor is still open.',
   gone:'Check whether ASC renumbered the activity, moved its scope to another activity, or dropped it.'};
 
 /* ---- dates ---- */
@@ -24,30 +25,79 @@ const xd=s=>s?String(s).slice(0,10):null;
 const dd=(a,b)=>a&&b?Math.round((ds(a)-ds(b))/DAY):null;
 const fD=s=>s?fmt(ds(s)):'';
 
-/* ---- P6 XER ---- */
-function parseXER(text){const want={PROJECT:1,PROJWBS:1,TASK:1,TASKPRED:1,CALENDAR:1},T={};let cur=null,fl=null;
-  for(const line of text.split(/\r?\n/)){const t=line.charCodeAt(0)===37?line.slice(0,3):'';
-    if(t==='%T\t'||line.startsWith('%T')){cur=line.slice(3).trim();fl=null;if(want[cur])T[cur]=[];continue}
-    if(!cur||!want[cur])continue;
-    if(line.startsWith('%F')){fl=line.slice(3).split('\t');continue}
-    if(line.startsWith('%R')&&fl){const v=line.slice(3).split('\t'),o={};for(let i=0;i<fl.length;i++)o[fl[i]]=v[i]==null?'':v[i];T[cur].push(o)}}
-  const tasks=T.TASK||[];if(!tasks.length)throw new Error('No activities in this XER file.');
-  const byProj={};for(const t of tasks)byProj[t.proj_id]=(byProj[t.proj_id]||0)+1;const pid=Object.keys(byProj).sort((a,b)=>byProj[b]-byProj[a])[0];
-  const pr=(T.PROJECT||[]).find(p=>p.proj_id===pid)||{};
-  const wbs={};for(const w of T.PROJWBS||[])if(w.proj_id===pid)wbs[w.wbs_id]=w;
-  const pathOf=id=>{const out=[];let w=wbs[id],g=0;while(w&&g++<40){if(w.proj_node_flag!=='Y')out.unshift(w.wbs_name);w=wbs[w.parent_wbs_id]}return out};
-  const hrs={};for(const c of T.CALENDAR||[])hrs[c.clndr_id]=+c.day_hr_cnt||8;
-  const code={};for(const t of tasks)code[t.task_id]=t.task_code;
-  const preds={};for(const r of T.TASKPRED||[])if(r.pred_type==='PR_FS'&&code[r.task_id]&&code[r.pred_task_id])(preds[r.task_id]=preds[r.task_id]||[]).push(code[r.pred_task_id]);
-  const acts=[];
-  for(const t of tasks){if(t.proj_id!==pid||t.task_type==='TT_LOE'||t.task_type==='TT_WBS')continue;
-    const st=t.status_code==='TK_Complete'?'C':t.status_code==='TK_Active'?'A':'N';
-    let pc=+t.phys_complete_pct||0;if(t.complete_pct_type==='CP_Drtn'){const td=+t.target_drtn_hr_cnt,rd=+t.remain_drtn_hr_cnt;if(td>0&&!isNaN(rd))pc=Math.max(0,Math.min(100,(1-rd/td)*100))}if(st==='C')pc=100;if(st==='N'&&!t.act_start_date)pc=Math.min(pc,0);
-    const h=hrs[t.clndr_id]||8,tfh=t.total_float_hr_cnt===''?null:+t.total_float_hr_cnt,tf=tfh==null||isNaN(tfh)?null:Math.round(tfh/h*10)/10;
-    acts.push({i:t.task_code,n:t.task_name,w:pathOf(t.wbs_id),s:st,pc:Math.round(pc),as:xd(t.act_start_date),af:xd(t.act_end_date),
-      fs:xd(t.act_start_date||t.restart_date||t.early_start_date||t.target_start_date),ff:xd(t.act_end_date||t.reend_date||t.early_end_date||t.target_end_date),
-      ps:xd(t.target_start_date),pf:xd(t.target_end_date),tf:st==='C'?null:tf,cr:st!=='C'&&(t.driving_path_flag==='Y'||(tf!=null&&tf<=0))?1:0,ty:/Mile/.test(t.task_type)?'M':'',pr:preds[t.task_id]||[]})}
-  return{acts,proj:pr.proj_short_name||'',dd:xd(pr.last_recalc_date||pr.next_data_date)||isoD(today()),src:'xer'}}
+/* ---- P6 XER: read in pieces, so a large file never has to sit in memory whole ---- */
+const XCOL={PROJECT:['proj_id','proj_short_name','last_recalc_date','next_data_date','plan_end_date','scd_end_date','critical_drtn_hr_cnt'],
+  PROJWBS:['wbs_id','proj_id','parent_wbs_id','wbs_name','proj_node_flag'],CALENDAR:['clndr_id','day_hr_cnt'],TASKPRED:['task_id','pred_task_id','pred_type'],
+  TASK:['task_id','proj_id','wbs_id','clndr_id','phys_complete_pct','complete_pct_type','task_type','status_code','task_code','task_name','total_float_hr_cnt','remain_drtn_hr_cnt','target_drtn_hr_cnt','act_work_qty','remain_work_qty','act_equip_qty','remain_equip_qty',
+    'act_start_date','act_end_date','early_start_date','early_end_date','restart_date','reend_date','target_start_date','target_end_date','driving_path_flag','suspend_date','resume_date']};
+function xerSink(){const T={PROJECT:[],PROJWBS:[],CALENDAR:[],TASKPRED:[],TASK:[]};let cur='',cols=null,idx=null,hdr=false,tables=0,end=false;
+  // text is whole lines; only the tables and columns the planner uses are kept
+  function feed(text){let p=0;const n=text.length;
+    while(p<n){let e=text.indexOf('\n',p);if(e<0)e=n;
+      if(text.charCodeAt(p)===37){const k=text.charCodeAt(p+1);let z=e;if(z>p&&text.charCodeAt(z-1)===13)z--;
+        if(k===84){cur=text.slice(p+2,z).trim();cols=XCOL[cur]||null;idx=null;tables++}
+        else if(k===69)end=true;
+        else if(cols&&k===70){const f=text.slice(p+3,z).split('\t');idx=cols.map(c=>f.indexOf(c))}
+        else if(cols&&idx&&k===82){const v=text.slice(p+3,z).split('\t'),o={};for(let i=0;i<cols.length;i++){const j=idx[i];o[cols[i]]=j<0||v[j]==null?'':v[j]}T[cur].push(o)}}
+      else if(!hdr&&text.startsWith('ERMHDR',p))hdr=true;
+      p=e+1}}
+  function done(){const tasks=T.TASK;
+    if(!tasks.length)throw new Error(hdr||tables?'This XER has no activities in it. In P6 use File, Export, Primavera PM (XER) and export the whole project.':'This is not a P6 XER file. Ask ASC for the native P6 export (XER), or use the Excel export.');
+    const byProj={};for(const t of tasks)byProj[t.proj_id]=(byProj[t.proj_id]||0)+1;
+    const pids=Object.keys(byProj).sort((a,b)=>byProj[b]-byProj[a]),pid=pids[0],pr=T.PROJECT.find(p=>p.proj_id===pid)||{};
+    const wbs={};for(const w of T.PROJWBS)if(w.proj_id===pid)wbs[w.wbs_id]=w;
+    const wix={},wl=[];const pathIx=id=>{if(wix[id]!=null)return wix[id];const out=[];let w=wbs[id],g=0;while(w&&g++<60){if(w.proj_node_flag!=='Y')out.unshift(w.wbs_name);w=wbs[w.parent_wbs_id]}wl.push(out);return wix[id]=wl.length-1};
+    const hrs={};for(const c of T.CALENDAR)hrs[c.clndr_id]=+c.day_hr_cnt||8;
+    const code={};for(const t of tasks)if(t.proj_id===pid)code[t.task_id]=t.task_code;
+    const preds={};for(const r of T.TASKPRED)if(r.pred_type==='PR_FS'&&code[r.task_id]&&code[r.pred_task_id])(preds[r.task_id]=preds[r.task_id]||[]).push(code[r.pred_task_id]);
+    const thr=+pr.critical_drtn_hr_cnt||0,acts=[];let maxAct='';
+    for(const t of tasks){if(t.proj_id!==pid||t.task_type==='TT_LOE'||t.task_type==='TT_WBS')continue;
+      const st=t.status_code==='TK_Complete'?'C':t.status_code==='TK_Active'?'A':'N';
+      // % complete the way the activity is set up in P6: physical, duration or units
+      const td=+t.target_drtn_hr_cnt,rd=+t.remain_drtn_hr_cnt,dur=td>0&&!isNaN(rd)?Math.max(0,Math.min(100,(1-rd/td)*100)):null,phys=+t.phys_complete_pct||0;let pc;
+      if(t.complete_pct_type==='CP_Phys')pc=phys;
+      else if(t.complete_pct_type==='CP_Units'){const a=(+t.act_work_qty||0)+(+t.act_equip_qty||0),r=(+t.remain_work_qty||0)+(+t.remain_equip_qty||0);pc=a+r>0?100*a/(a+r):dur!=null?dur:phys}
+      else pc=dur!=null?dur:phys;
+      if(st==='C')pc=100;if(st==='N')pc=0;
+      const h=hrs[t.clndr_id]||8,tfh=t.total_float_hr_cnt===''?NaN:+t.total_float_hr_cnt,tf=isNaN(tfh)?null:Math.round(tfh/h*10)/10,dp=t.driving_path_flag==='Y';
+      const as=xd(t.act_start_date),af=xd(t.act_end_date);if(as&&as>maxAct)maxAct=as;if(af&&af>maxAct)maxAct=af;
+      const o={i:t.task_code,n:t.task_name,wi:pathIx(t.wbs_id),s:st,pc:Math.round(pc)};if(as)o.as=as;if(af)o.af=af;
+      const fs=xd(t.act_start_date||t.restart_date||t.early_start_date||t.target_start_date),ff=xd(t.act_end_date||t.reend_date||t.early_end_date||t.target_end_date),ps=xd(t.target_start_date),pf=xd(t.target_end_date);
+      if(fs)o.fs=fs;if(ff)o.ff=ff;if(ps)o.ps=ps;if(pf)o.pf=pf;
+      if(st!=='C'&&tf!=null)o.tf=tf;if(st!=='C'&&(dp||(!isNaN(tfh)&&tfh<=thr)))o.cr=1;if(dp)o.dp=1;
+      if(/Mile/.test(t.task_type))o.ty='M';if(preds[t.task_id])o.pr=preds[t.task_id];
+      if(st==='A'&&t.suspend_date&&!t.resume_date)o.su=xd(t.suspend_date);
+      acts.push(o)}
+    if(!acts.length)throw new Error('This XER has no activities in it. In P6 use File, Export, Primavera PM (XER) and export the whole project.');
+    return{acts,wbs:wl,proj:pr.proj_short_name||'',dd:xd(pr.last_recalc_date||pr.next_data_date)||maxAct||isoD(today()),src:'xer',info:{projects:pids.length,fin:xd(pr.scd_end_date)||undefined,pfin:xd(pr.plan_end_date)||undefined},cut:!end,links:T.TASKPRED.length}}
+  return{feed,done}}
+// which text encoding the file is in: P6 writes Windows text, some set-ups write UTF-8 or UTF-16
+function sniff(u){if(u[0]===0xFF&&u[1]===0xFE)return'utf-16le';if(u[0]===0xFE&&u[1]===0xFF)return'utf-16be';if(u[0]===0xEF&&u[1]===0xBB&&u[2]===0xBF)return'utf-8';
+  if(u.length>3&&u[1]===0&&u[3]===0)return'utf-16le';if(u.length>3&&u[0]===0&&u[2]===0)return'utf-16be';
+  const n=Math.min(u.length,262144);let hi=false;for(let i=0;i<n;i++)if(u[i]>127){hi=true;break}
+  if(hi){try{new TextDecoder('utf-8',{fatal:true}).decode(u.subarray(0,n),{stream:true});return'utf-8'}catch(e){}}
+  return'windows-1252'}
+async function readXER(stream,size,tick){const rd=stream.getReader(),sink=xerSink();let dec=null,carry='',got=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;if(!value||!value.length)continue;if(!dec)dec=new TextDecoder(sniff(value));got+=value.length;
+    const txt=carry+dec.decode(value,{stream:true}),cut=txt.lastIndexOf('\n');
+    if(cut<0)carry=txt;else{sink.feed(txt.slice(0,cut+1));carry=txt.slice(cut+1)}
+    if(tick)tick(size?Math.min(1,got/size):0)}
+  if(dec){carry+=dec.decode();if(carry)sink.feed(carry)}
+  return sink.done()}
+
+/* ---- a zip from ASC: open the programmes inside it without unpacking the whole file ---- */
+async function zipList(file){const n=file.size,tail=new Uint8Array(await file.slice(Math.max(0,n-66000)).arrayBuffer()),dv=new DataView(tail.buffer);let e=-1;
+  for(let i=tail.length-22;i>=0;i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('This zip file could not be opened. Unzip it and upload the XER file.');
+  const cdSize=dv.getUint32(e+12,true),cdOff=dv.getUint32(e+16,true);if(cdOff===0xFFFFFFFF||cdSize===0xFFFFFFFF)throw new Error('This zip is too large to open here. Unzip it and upload the XER file.');
+  const cd=new Uint8Array(await file.slice(cdOff,cdOff+cdSize).arrayBuffer()),cv=new DataView(cd.buffer),out=[];let p=0;
+  while(p+46<=cd.length&&cv.getUint32(p,true)===0x02014b50){const nl=cv.getUint16(p+28,true),xl=cv.getUint16(p+30,true),cl=cv.getUint16(p+32,true);
+    out.push({name:new TextDecoder().decode(cd.subarray(p+46,p+46+nl)),method:cv.getUint16(p+10,true),csize:cv.getUint32(p+20,true),usize:cv.getUint32(p+24,true),at:cv.getUint32(p+42,true)});p+=46+nl+xl+cl}
+  return out}
+async function zipOpen(file,en){const h=new DataView(await file.slice(en.at,en.at+30).arrayBuffer());if(h.byteLength<30||h.getUint32(0,true)!==0x04034b50)throw new Error('This zip file could not be opened. Unzip it and upload the XER file.');
+  const start=en.at+30+h.getUint16(26,true)+h.getUint16(28,true),raw=file.slice(start,start+en.csize).stream();
+  if(en.method===0)return raw;if(en.method!==8||typeof DecompressionStream==='undefined')throw new Error('This zip cannot be opened in this browser. Unzip it and upload the XER file.');
+  return raw.pipeThrough(new DecompressionStream('deflate-raw'))}
 
 /* ---- Excel or CSV export from P6 ---- */
 function parseSheet(wb){const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
@@ -127,8 +177,29 @@ function lvOrd(stop){const it=stop.items[0];const l=it?it.l:(stop.keys[0]||'').s
 function prevOf(id){const L=PL.list||[],c=L.find(x=>x.id===id);if(!c)return'';let b=null;for(const x of L)if(x.id!==id&&x.dd<c.dd&&(!b||x.dd+x.at>b.dd+b.at))b=x;return b?b.id:''}
 async function loadList(){const r=await SW.api('prog');PL.list=r.list||[];const ids=PL.list.map(x=>x.id);
   if(!ids.includes(PL.cur))PL.cur=ids[ids.length-1]||'';if(PL.prev&&!ids.includes(PL.prev))PL.prev='';if(!PL.prev)PL.prev=prevOf(PL.cur)}
+// stored issues are compact: empty fields are left out and the WBS paths are kept once. This puts them back.
+function hydrate(d){const W=d.wbs;for(const a of d.acts){if(!a.w)a.w=(W&&a.wi!=null&&W[a.wi])||[];if(!a.pr)a.pr=[];if(a.tf===undefined)a.tf=null;a.cr=a.cr?1:0;a.dp=a.dp?1:0;if(!a.ty)a.ty='';
+    if(a.as===undefined)a.as=null;if(a.af===undefined)a.af=null;if(a.fs===undefined)a.fs=null;if(a.ff===undefined)a.ff=null;if(a.ps===undefined)a.ps=null;if(a.pf===undefined)a.pf=null}return d}
 async function getDoc(id){if(!id)return null;if(PL.docs[id])return PL.docs[id];const d=await SW.api('prog/'+id);
-  for(const a of d.acts){const t=tagAct(a);a.k=t.k;a.how=t.how}d.by={};for(const a of d.acts)d.by[a.i]=a;PL.docs[id]=d;return d}
+  if(!d||!Array.isArray(d.acts)||!d.meta)throw new Error('This programme issue could not be opened. Upload the file again.');
+  hydrate(d);for(const a of d.acts){const t=tagAct(a);a.k=t.k;a.how=t.how}d.by=Object.create(null);for(const a of d.acts)d.by[a.i]=a;
+  for(const k of Object.keys(PL.docs))if(k!==PL.cur&&k!==PL.prev)delete PL.docs[k];PL.docs[id]=d;return d}
+
+/* ---- site work or paperwork: only site work can be walked ---- */
+const OFF_ROOT=/^\s*(engineering|procure|sub-?assign|appoint|mobili[sz]|milestone|design|tender|pre-?construction|preliminar|contract|authorit|permit|nocs?\b|key dates?|submittal|approval|general requirement|logistic)/i;
+const SITE_W=/construct|execution|site work|structur|finish|\bmep\b|fa[cç]ade|testing|commission|infrastructure|external|landscap|fit.?out|enabling|snag|tie.?in/i;
+const DOC_W=/as.?built|o\s*&\s*m\b|manual|warrant|drawing|submittal|submission|approval|document|training|spare part/i;
+const OFF_N=/\b(submit|submission|approv|review|procure|purchas|order|deliver|fabricat|manufactur|appoint|award|shop drawing|method statement|mock.?up|sample|shipment|lpo\b|noc\b)/i;
+function siteOf(a){const w=a.w||[],root=w[0]||'';if(OFF_ROOT.test(root))return false;if(a.k&&a.k.length)return true;if(a.ty==='M')return false;
+  if(SITE_W.test(root))return!DOC_W.test(w.slice(1).join(' | '));
+  const path=w.join(' | ');if(SITE_W.test(path))return!DOC_W.test(path);return!OFF_N.test(path+' '+a.n)}
+/* a place is one stop on the walk: a building and a level, or a WBS branch when the model has no place for it */
+const lvLab=l=>/^L\d\d$/.test(l)?'Level '+(+l.slice(1)):l==='Facade'?'Façade':l;
+function placeOf(s){const k=s.keys[0];
+  if(k){const p=k.split('/');if(p[0]==='SITE')return['Site','External'];if(p[0]==='BR')return['Podium','Bridges to Tower 2'];if(p[0]==='POD')return['Podium',p[1]==='ALL'?'Facade':'Roof and terraces'];
+    return[/^B\d$/.test(p[1])?'Basement':p[0]==='T3'||p[0]==='Z1'?'Tower 3':p[0]==='T4'||p[0]==='Z2'?'Tower 4':'Podium',p[1]==='VT'?'Lifts':p[2]==='FAC'?'Facade':p[1]==='ROOF'?'Roof':p[1]]}
+  const it=s.items[0];if(it)return[it.b==='Tower 2'||/^Zone/.test(it.b)?'Podium':it.b,it.l];
+  return['Not matched',((s.act||s.pa||{}).w||[]).slice(0,3).join(' > ')||'Other site work']}
 
 /* ---- the checks ---- */
 function nextWed(dd){let t=today();const x=dd?new Date(dd+'T00:00:00'):null;if(x&&!isNaN(x)&&x>t)t=x;const d=(3-t.getDay()+7)%7;return new Date(t.getTime()+d*DAY)}
@@ -136,103 +207,177 @@ function itemsByKey(){const m={};for(const it of ALL())for(const k of D4.keysOf(
 function team(items,wk){let n=0,s=0,w=null,rec=null;for(const it of items){const L=latest(it,wk);if(!L)continue;if(L.rec){rec=rec==null?L.p:rec;continue}n++;s+=L.p;if(!w||L.w>w)w=L.w}return n?{p:s/n,w,n}:rec!=null?{p:rec,w:'2026-11-13',n:0,rec:true}:null}
 function score(rs){const w=rs.map(r=>r.w).sort((a,b)=>b-a);return Math.round(w.reduce((s,x,i)=>s+x/Math.pow(2,i),0))}
 const prOf=s=>s>=80?1:s>=55?2:3;
-function compute(cur,prev){const c=ctx(),wk=c.wkKey,nw=nextWed(cur.meta&&cur.meta.dd),nwI=isoD(nw),IBK=itemsByKey(),stops=[],byItem={};
+function compute(cur,prev){const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?prev.meta.dd:null,nw=nextWed(ddc),nwI=isoD(nw),look=isoD(new Date(nw.getTime()+14*DAY)),IBK=itemsByKey(),stops=[],byItem={};
+  const back=n=>{const x=ds(ddc);return x?isoD(new Date(x.getTime()-n*DAY)):''},wkAgo=back(7),recent=back(45),gapD=ddp?dd(ddc,ddp)||0:0;
   const itemsOf=(keys,name)=>{const s=new Set(),o=[];for(const k of keys)for(const it of IBK[k]||[])if(!s.has(it.r)){s.add(it.r);o.push(it)}
     if(!name||o.length<3)return o;const tk=String(name).toLowerCase().match(/[a-z]{4,}/g)||[],w=tk.filter(x=>!GEN.has(x));if(!w.length)return o;
     const hit=o.filter(it=>{const t=(it.w+' '+(it.e||'')+' '+(it.loc||'')).toLowerCase();return w.some(x=>t.includes(x.slice(0,6)))});return hit.length?hit:o};
-  let matched=0,crit=0,added=0;const ddc=cur.meta.dd;
-  for(const a of cur.acts){const items=itemsOf(a.k,a.n),pa=prev?prev.by[a.i]:null,rs=[];if(items.length)matched++;if(a.cr)crit++;if(prev&&!pa)added++;
-    if(a.ty==='M'&&!a.k.length)continue;
-    // 1 claim vs walk
-    const tm=items.length?team(items,wk):null;
-    if(tm&&!tm.rec){const g=a.pc-tm.p;if(g>=20)rs.push({c:'claim',w:58+Math.min(30,g/3)+(a.pc>=100?10:0),t:`ASC reports ${a.pc}% (data date ${fD(ddc)}). Team recorded ${Math.round(tm.p)}% on ${fD(tm.w)}.${a.pc>=100?' Ask for the inspection or handover reference.':''}`});
+  // how tight the programme is: the longest path if P6 marked it, otherwise the lowest float
+  let minTF=null,hasDP=false,nDP=0,nNeg=0,nSite=0,nLoc=0,matched=0,added=0,fin=0,crit=0,reopen=0,pushed=0;
+  for(const a of cur.acts){a.site=siteOf(a);if(a.site){nSite++;if(a.k.length)nLoc++}if(a.s==='C')continue;if(a.cr)crit++;if(a.dp){hasDP=true;nDP++}if(a.tf!=null){if(minTF==null||a.tf<minTF)minTF=a.tf;if(a.tf<=0)nNeg++}}
+  const edge=minTF==null?null:minTF+(minTF<0?5:0);
+  const tierOf=a=>!a||a.s==='C'?0:a.dp||(!hasDP&&edge!=null&&a.tf!=null&&a.tf<=edge&&a.tf<=0)?1:a.cr||(a.tf!=null&&a.tf<=0)?2:a.tf!=null&&a.tf<=10?3:0;
+  if(!hasDP)for(const a of cur.acts)if(tierOf(a)===1)nDP++;
+  for(const a of cur.acts){const items=a.site&&a.k.length?itemsOf(a.k,a.n):[],pa=prev?prev.by[a.i]||null:null,rs=[],T=tierOf(a),tb=T===1?14:T===2?8:0;if(items.length)matched++;if(prev&&!pa)added++;
+    const newFin=a.s==='C'&&(pa?pa.s!=='C':!prev&&!!a.af&&a.af>wkAgo&&a.af<=ddc);if(pa&&pa.s!=='C'&&a.s==='C')fin++;
+    // 1 claim to verify: against the walk, and anything reported finished since the last issue
+    const tm=items.length?team(items,wk):null;let said=false;
+    if(tm&&!tm.rec){const g=a.pc-tm.p;if(g>=20){said=true;rs.push({c:'claim',w:58+Math.min(30,g/3)+(a.pc>=100?10:0),t:`ASC reports ${a.pc}% (data date ${fD(ddc)}). Team recorded ${Math.round(tm.p)}% on ${fD(tm.w)}.${a.pc>=100?' Ask for the inspection or handover reference.':''}`})}
       else if(g<=-20)rs.push({c:'claim',w:24,t:`ASC reports only ${a.pc}% but the team recorded ${Math.round(tm.p)}% on ${fD(tm.w)}. ASC's programme may not be updated here.`})}
-    else if(tm&&tm.rec&&a.pc-tm.p>=40)rs.push({c:'claim',w:30,t:`ASC reports ${a.pc}%. Mace record of ${fD(tm.w)} showed ${Math.round(tm.p)}% and the team has not walked it since. Walk it to confirm.`});
-    // 2 critical
-    if(a.cr&&a.s!=='C'&&(a.s==='A'||!a.fs||a.fs<=isoD(new Date(nw.getTime()+14*DAY)))){const nc=prev&&pa&&!pa.cr;
-      rs.push({c:'crit',w:45+(nc?28:0)+Math.min(15,Math.max(0,-(a.tf||0))/3),t:`${nc?'Newly critical since the last issue'+(pa.tf!=null?` (float was ${pa.tf} d)`:'')+'. ':'On the critical path. '}Float ${a.tf==null?'n/a':a.tf+' d'}, ${a.s==='A'?'in progress':'starts '+fD(a.fs)}, finish ${fD(a.ff)}.`,nx:1})}
+    else if(tm&&tm.rec&&a.pc-tm.p>=40){said=true;rs.push({c:'claim',w:30,t:`ASC reports ${a.pc}%. Mace record of ${fD(tm.w)} showed ${Math.round(tm.p)}% and the team has not walked it since. Walk it to confirm.`})}
+    if(newFin&&a.site&&!said){const lp=pa?pa.dp:a.dp,wasCr=lp||(pa&&pa.cr);
+      rs.push({c:'claim',w:30+(lp?24:wasCr?16:0)+(pa&&pa.pc<50?10:0),t:pa?`Reported finished ${fD(a.af)} since the last issue (it was ${pa.pc}% on ${fD(ddp)})${lp?', on the longest path':wasCr?', critical':''}. Confirm it is complete on site${wasCr?' and ask for the inspection reference':''}.`:`Reported finished ${fD(a.af)}, in the week before the data date${lp?', on the longest path':''}. Confirm it is complete on site.`})}
+    // 2 critical: longest path first, then by how far the float has gone negative
+    if(T&&T<3&&(a.s==='A'||!a.fs||a.fs<=look)){const nc=!!(prev&&pa&&pa.s!=='C'&&!pa.cr&&!pa.dp),depth=minTF!=null&&minTF<0&&a.tf!=null&&a.tf<0?Math.round(18*Math.min(1,a.tf/minTF)):0;
+      rs.push({c:'crit',w:(T===1?70:36+depth)+(nc?16:0)+(a.s==='A'?6:0),nx:a.site?1:0,
+        t:`${nc?'Newly critical since the last issue'+(pa.tf!=null?` (float was ${pa.tf} d)`:'')+'. ':''}${T===1?(a.dp?'On the longest path':'On the critical path, lowest float in the programme'):'Critical'}${a.tf!=null?`, float ${a.tf} d`:''}${T===2&&minTF!=null&&minTF<0?` (worst is ${minTF} d)`:''}. ${a.s==='A'?`In progress at ${a.pc}%`:'Starts '+fD(a.fs)}, finish ${fD(a.ff)}.`})}
     // 4 missed or moved
-    if(a.s!=='C'&&a.ff&&a.ff<=nwI)rs.push({c:'missed',w:a.ff<ddc?52:44,t:a.ff<ddc?`Forecast finish ${fD(a.ff)} is before the data date and it is still open (${a.pc}%).`:`Due to finish by ${fD(nwI)} (forecast ${fD(a.ff)}), now at ${a.pc}%.`});
-    if(pa&&a.s!=='C'&&pa.ff&&a.ff){const mv=dd(a.ff,pa.ff);if(mv>=7)rs.push({c:'missed',w:30+Math.min(30,mv/7*5),t:`Finish pushed ${mv} days: ${fD(pa.ff)} in the last issue, now ${fD(a.ff)}.`})}
-    if(pa&&pa.s==='C'&&a.s!=='C')rs.push({c:'missed',w:52,t:`Reopened: reported finished ${fD(pa.af)} in the last issue, now ${a.pc}%.`});
+    if(a.s!=='C'){let told=false;const near=a.s==='A'||(!!a.fs&&a.fs<=look);
+      // a finish that was reported and then taken back is the strongest sign that a claim was wrong
+      if(pa&&pa.s==='C'){told=true;reopen++;rs.push({c:'missed',w:82+tb,t:`Reopened: the last issue reported it finished on ${fD(pa.af)}. Now it is back to ${a.pc}%${a.ff?', forecast finish '+fD(a.ff):''}. Ask what was actually done.`})}
+      else if(pa&&pa.ff&&pa.ff<=ddc){told=true;rs.push({c:'missed',w:42+tb,t:`The last issue said it would finish ${fD(pa.ff)}. Still open at ${a.pc}%${a.ff?', now forecast '+fD(a.ff):''}.`})}
+      else if(pa&&pa.s==='N'&&a.s==='N'&&pa.fs&&pa.fs<=ddc){told=true;rs.push({c:'missed',w:34+tb,t:`The last issue said it would start ${fD(pa.fs)}. Not started${a.fs?', now forecast '+fD(a.fs):''}.`})}
+      if(a.ff&&a.ff<=nwI)rs.push({c:'missed',w:(a.ff<ddc?52:44)+tb,t:a.ff<ddc?`Forecast finish ${fD(a.ff)} is before the data date and it is still open (${a.pc}%).`:`Due to finish by ${fD(nwI)} (forecast ${fD(a.ff)}), now at ${a.pc}%.`});
+      else if(!told&&pa&&pa.ff&&a.ff){const mv=dd(a.ff,pa.ff);if(mv>=7){pushed++;if(near)rs.push({c:'missed',w:30+Math.min(30,mv/7*5)+tb,t:`Finish pushed ${mv} days: ${fD(pa.ff)} in the last issue, now ${fD(a.ff)}.`})}}}
     // 5 unusual progress or sequencing
-    if(pa){const gain=a.pc-pa.pc,lin=d=>{if(!pa.fs||!pa.ff)return null;const t0=ds(pa.fs),t1=ds(pa.ff),x=ds(d);return x<=t0?0:x>=t1?100:100*(x-t0)/(t1-t0)},e1=lin(prev.meta.dd),e2=lin(ddc),exp=e1==null||e2==null?0:Math.max(0,e2-e1);
-      if(gain>=25&&gain-exp>=20)rs.push({c:'odd',w:40+Math.min(25,(gain-exp)/4),t:`Jumped ${gain} points in one issue (${pa.pc}% to ${a.pc}%) when the last issue planned about ${Math.round(exp)} points. Recount on site.`});
-      else if(gain<=-1)rs.push({c:'odd',w:36,t:`Progress went down: ${pa.pc}% to ${a.pc}%. Ask why.`})}
+    if(pa){const gain=a.pc-pa.pc,lin=d=>{if(!pa.fs||!pa.ff)return null;const t0=ds(pa.fs),t1=ds(pa.ff),x=ds(d);return x<=t0?0:x>=t1?100:100*(x-t0)/(t1-t0)},e1=lin(ddp),e2=lin(ddc),exp=e1==null||e2==null?0:Math.max(0,e2-e1);
+      if(a.site&&!newFin&&gain>=25&&gain-exp>=20)rs.push({c:'odd',w:40+Math.min(25,(gain-exp)/4),t:`Jumped ${gain} points in one issue (${pa.pc}% to ${a.pc}%) when the last issue planned about ${Math.round(exp)} points. Recount on site.`});
+      else if(a.site&&gain<=-1&&pa.s!=='C')rs.push({c:'odd',w:36,t:`Progress went down: ${pa.pc}% to ${a.pc}%. Ask why.`});
+      else if(gain===0&&a.s==='A'&&pa.s==='A'&&T&&T<3&&gapD>=5)rs.push({c:'odd',w:T===1?46:36,t:`No progress since the last issue: still ${a.pc}% after ${gapD} days, on critical work. Check if it has stopped.`})}
     if((a.as&&a.as>ddc)||(a.af&&a.af>ddc))rs.push({c:'odd',w:46,t:`Actual ${a.af&&a.af>ddc?'finish '+fD(a.af):'start '+fD(a.as)} is after the data date ${fD(ddc)}.`});
-    if(a.as&&a.pr&&a.pr.length){const bad=a.pr.map(x=>cur.by[x]).filter(p=>p&&(p.s!=='C'||(p.af&&p.af>a.as)));if(bad.length)rs.push({c:'odd',w:40,t:`Started ${fD(a.as)} before its finish-to-start predecessor ${bad[0].i} (${bad[0].n.slice(0,50)}) ${bad[0].s==='C'?'finished '+fD(bad[0].af):'finished'}.`})}
+    // work reported while the activity before it is still open: one of the two is wrong
+    if(a.site&&a.s!=='N'&&a.pr.length&&(a.s==='A'||newFin||(a.af&&a.af>=recent))){const bad=a.pr.map(x=>cur.by[x]).filter(p=>p&&p.s!=='C'&&(p.s==='N'||a.pc-p.pc>=40)).sort((x,y)=>x.pc-y.pc);
+      if(bad.length){const p0=bad[0],was=`its predecessor ${p0.i} (${String(p0.n).slice(0,60)}) is ${p0.s==='N'?'not started':'only at '+p0.pc+'%'}${bad.length>1?`, and ${bad.length-1} more`:''}`;
+        rs.push(a.s==='A'?{c:'odd',w:p0.s==='N'?38:28,t:`In progress at ${a.pc}% while ${was}. Check which one is right.`}:{c:'odd',w:p0.s==='N'?46:38,t:`Reported finished ${fD(a.af)} while ${was}. Check which one is right.`})}}
+    if(a.su)rs.push({c:'odd',w:40+tb,t:`Suspended since ${fD(a.su)} and not resumed.`});
     if(!rs.length)continue;
-    const st={key:'A:'+a.i,id:a.i,act:a,pa,items,keys:a.k,rs,tm};stops.push(st);for(const it of items)(byItem[it.r]=byItem[it.r]||[]).push(st)}
+    const st={key:'A:'+a.i,id:a.i,act:a,pa,items,keys:a.k,rs,tm,site:a.site,tier:T};stops.push(st);for(const it of items)(byItem[it.r]=byItem[it.r]||[]).push(st)}
   // 6 disappeared
-  let gone=0;if(prev)for(const pa of prev.acts){if(cur.by[pa.i])continue;gone++;if(pa.s==='C'&&!pa.cr)continue;
-    stops.push({key:'G:'+pa.i,id:pa.i,act:null,pa,items:itemsOf(pa.k,pa.n),keys:pa.k,rs:[{c:'gone',w:pa.cr?62:pa.s==='A'?40:26,t:`In the last issue${pa.cr?' on the critical path':''} (${pa.pc}%, finish ${fD(pa.ff)}) but not in this one.`}]})}
+  let gone=0;if(prev)for(const pa of prev.acts){if(cur.by[pa.i])continue;gone++;if(pa.s==='C')continue;
+    const gs=siteOf(pa);stops.push({key:'G:'+pa.i,id:pa.i,act:null,pa,items:gs&&pa.k.length?itemsOf(pa.k,pa.n):[],keys:pa.k,site:gs,tier:0,rs:[{c:'gone',w:pa.dp?66:pa.cr?58:pa.s==='A'?40:26,t:`In the last issue${pa.dp?' on the longest path':pa.cr?' as critical':''} (${pa.pc}%, finish ${fD(pa.ff)}) but not in this one.`}]})}
   // 3 open from the last walk: notes on late items and next-trade promises not checked since
   for(const it of ALL()){const h=hist(it);let fw=null;for(const w of Object.keys(h).sort()){const e=h[w];if(!e)continue;const k=CALC.get(it.r)||{};if(e.nx||(e.c&&(k.esc==='ESCALATE'||k.st==='Behind')))fw=w}
     if(!fw)continue;const later=Object.keys(h).some(w=>w>fw&&h[w]&&(h[w].p!=null||h[w].c));if(later)continue;const e=h[fw],rs=[];
     if(e.nx){const due=e.nx.d&&e.nx.d<=nwI;rs.push({c:'open',w:due?66:50,t:`Promised on ${fD(fw)}: ${e.nx.t||'next trade'} can start ${e.nx.d?'by '+fD(e.nx.d):'soon'}${e.nx.o?' (owner '+e.nx.o+')':''}${e.nx.c?'. Constraint: '+e.nx.c:''}. Check it happened.`})}
     if(e.c)rs.push({c:'open',w:48,t:`Finding on ${fD(fw)}: "${String(e.c).slice(0,140)}"${e.aid?` (activity ${e.aid})`:''}. Check the agreed action.`});
     const host=(byItem[it.r]||[]).sort((x,y)=>score(y.rs)-score(x.rs))[0];
-    if(host)host.rs.push(...rs);else{const lost=e.aid&&!cur.by[e.aid];stops.push({key:'I:'+it.r,id:e.aid||'',act:e.aid?cur.by[e.aid]||null:null,pa:prev&&e.aid?prev.by[e.aid]:null,items:[it],keys:D4.keysOf(it),
+    if(host)host.rs.push(...rs);else{const lost=e.aid&&!cur.by[e.aid];stops.push({key:'I:'+it.r,id:e.aid||'',act:e.aid?cur.by[e.aid]||null:null,pa:prev&&e.aid?prev.by[e.aid]||null:null,items:[it],keys:D4.keysOf(it),site:true,tier:0,
       rs:rs.map(r=>lost?{...r,t:r.t+` Activity ${e.aid} is not in this programme.`}:r)})}}
-  for(const s of stops){s.rs.sort((a,b)=>b.w-a.w);s.score=score(s.rs);s.pr=prOf(s.score);s.b=bldOf(s);s.top=CATS[s.rs[0].c];s.crit=!!(s.act&&s.act.cr)||s.rs.some(r=>r.nx)}
-  stops.sort((a,b)=>b.score-a.score);
-  PL.sum={n:cur.acts.length,matched,crit,added,gone,dd:cur.meta.dd,nw:nwI,prevN:prev?prev.acts.length:0,same:prev?cur.acts.filter(a=>prev.by[a.i]).length:0,proj:cur.meta.proj,prevProj:prev?prev.meta.proj:''};
+  for(const s of stops){s.rs.sort((a,b)=>b.w-a.w);s.score=score(s.rs);s.pr=prOf(s.score);s.top=CATS[s.rs[0].c];s.crit=s.rs.some(r=>r.nx);
+    if(s.site){const P=placeOf(s);s.b=P[0];s.lv=P[1];s.pl=P[0]+'|'+P[1];s.plab=P[0]==='Not matched'?P[1]:P[0]+' · '+lvLab(P[1])}else{s.b='Off site';s.lv='';s.pl='';s.plab='Off site'}}
+  stops.sort((a,b)=>b.score-a.score||(a.id<b.id?-1:a.id>b.id?1:0));
+  const m=cur.meta||{};
+  PL.sum={n:cur.acts.length,site:nSite,loc:nLoc,matched,crit,hasDP,nDP,neg:nNeg,minTF,added,gone,fin,reopen,pushed,dd:ddc,pdd:ddp,nw:nwI,prevN:prev?prev.acts.length:0,proj:m.proj,prevProj:prev?prev.meta.proj:'',
+    projects:m.projects||1,end:m.fin||'',late:m.fin&&m.pfin?dd(m.fin,m.pfin):null};
   return stops}
 
-/* ---- view ---- */
-function shown(){const o=PL.o;let l=PL.stops;if(o.b!=='All')l=l.filter(s=>s.b===o.b);if(o.cat!=='all')l=l.filter(s=>s.rs.some(r=>r.c===o.cat));
-  if(o.q){const q=o.q.toLowerCase();l=l.filter(s=>(s.id+' '+(s.act||s.pa||{}).n+' '+s.items.map(i=>i.b+' '+i.l+' '+i.w).join(' ')).toLowerCase().includes(q))}
-  if(o.mode==='quick')l=l.filter(s=>s.pr<3).slice(0,QUICK);
-  if(o.sort==='route')l=l.slice().sort((a,b)=>BUILD.indexOf(a.b)-BUILD.indexOf(b.b)||lvOrd(a)-lvOrd(b)||b.score-a.score);return l}
-function publish(){const by={},l=shown();for(const s of l)for(const k of s.keys){const w=by[k]||(by[k]={pr:3,stops:[]});w.pr=Math.min(w.pr,s.pr);w.stops.push(s)}
-  const cm=(PL.list||[]).find(x=>x.id===PL.cur);window.PLAN={byKey:by,n:l.length,issue:cm?`${cm.name}, data date ${fD(cm.dd)}`:''};try{D4.draw()}catch(e){}}
-const locTxt=s=>s.items.length?s.items.slice(0,2).map(i=>`${i.b} · ${i.l} · ${i.w}`).join('; ')+(s.items.length>2?` (+${s.items.length-2} more)`:''):s.keys.length?s.keys.slice(0,2).map(keyLabel).join('; ')+(s.keys.length>2?` (+${s.keys.length-2})`:''):'Not matched to the walk register';
-function card(s){const a=s.act||s.pa||{};
-  return`<article class="plc p${s.pr}"><div class="plt"><span class="pp p${s.pr}">P${s.pr}</span>${s.id?`<b class="aid">${esc(s.id)}</b>`:'<b class="aid">Walk item</b>'}<span class="an">${esc(a.n||(s.items[0]||{}).w||'')}</span>${s.act&&s.act.cr?'<span class="crt">Critical</span>':''}</div>
-  <div class="ploc"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>${esc(locTxt(s))}${s.act&&s.act.how==='name'?' <span class="src">(matched by name)</span>':''}</div>
+/* ---- view: findings are grouped into places. One place is one stop on the walk. ---- */
+const bOrd=b=>{const i=BUILD.indexOf(b);return i<0?90:i},lOrd=l=>{const i=LORD.indexOf(l);return i<0?90:i};
+function hit(s){const o=PL.o;if(o.cat!=='all'&&!s.rs.some(r=>r.c===o.cat))return false;
+  if(o.q){const q=o.q.toLowerCase(),a=s.act||s.pa||{};if(!(s.id+' '+(a.n||'')+' '+s.plab+' '+(a.w||[]).join(' ')+' '+s.items.map(i=>i.w).join(' ')).toLowerCase().includes(q))return false}return true}
+const byRank=(a,b)=>(a.tier===1?0:1)-(b.tier===1?0:1)||b.score-a.score;
+function group(list){const m=new Map();for(const s of list){let g=m.get(s.pl);if(!g)m.set(s.pl,g={id:s.pl,b:s.b,l:s.lv,label:s.plab,finds:[]});g.finds.push(s)}
+  const out=[...m.values()];for(const g of out){g.pr=g.finds[0].pr;g.tier=g.finds.some(s=>s.tier===1)?1:g.finds.some(s=>s.tier===2)?2:0;g.crit=g.finds.some(s=>s.crit);
+    g.score=Math.round(g.finds.slice(0,6).reduce((t,s,i)=>t+s.score/Math.pow(2,i),0))}
+  return out.sort(byRank)}
+// the quick walk: the longest path first (one stop per building, its levels together), then the worst place in every building, then the next worst, never more than a third from one building
+function pickQuick(places){const out=[],per={},used=new Set(),cap=Math.max(2,Math.ceil(QUICK/3)),lp={};
+  for(const g of places)if(g.tier===1){const m=lp[g.b]||(lp[g.b]={id:'LP|'+g.b,b:g.b,l:g.l,ls:[],finds:[],lp:1});m.ls.push(g.l);m.finds.push(...g.finds);used.add(g)}
+  for(const m of Object.values(lp)){m.finds.sort((a,b)=>(a.tier===1?0:1)-(b.tier===1?0:1)||b.score-a.score);m.ls.sort((a,b)=>lOrd(a)-lOrd(b));
+    m.label=`${m.b} · longest path: ${m.ls.map(lvLab).join(', ')}`;m.pr=1;m.tier=1;m.crit=true;m.score=1e4+m.finds[0].score;m.show=Math.max(QF,Math.min(8,m.finds.filter(s=>s.tier===1).length));out.push(m);per[m.b]=1}
+  const rest=places.filter(g=>!used.has(g));
+  for(const g of rest)if(!per[g.b]&&g.b!=='Not matched'){per[g.b]=1;out.push(g)}
+  for(const g of rest){if(out.length>=QUICK)break;if(out.includes(g)||(per[g.b]||0)>=cap)continue;per[g.b]=(per[g.b]||0)+1;out.push(g)}
+  for(const g of rest){if(out.length>=QUICK)break;if(!out.includes(g))out.push(g)}
+  return out.slice(0,QUICK).sort(byRank)}
+function view(){const o=PL.o,fs=PL.stops.filter(hit),site=fs.filter(s=>s.site&&(o.b==='All'||s.b===o.b)),off=o.b==='All'||o.b==='Off site'?fs.filter(s=>!s.site):[];
+  const all=group(site),quick=o.mode==='quick';let places=quick?pickQuick(all):all;
+  if(o.sort==='route')places=places.slice().sort((a,b)=>bOrd(a.b)-bOrd(b.b)||lOrd(a.l)-lOrd(b.l)||b.score-a.score);
+  return{places,off,quick,nAll:all.length,nFind:site.length}}
+const shownIn=(g,quick)=>PL.open[g.id]?g.finds:g.finds.slice(0,g.show||(quick?QF:8));
+function publish(v){v=v||(PL.sum?view():{places:[]});const by={};for(const g of v.places)for(const s of g.finds)for(const k of s.keys){const w=by[k]||(by[k]={pr:3,stops:[]});w.pr=Math.min(w.pr,s.pr);w.stops.push(s)}
+  const cm=(PL.list||[]).find(x=>x.id===PL.cur);window.PLAN={byKey:by,n:v.places.length,issue:cm?`${cm.name}, data date ${fD(cm.dd)}`:''};try{D4.draw()}catch(e){}}
+const locTxt=s=>s.items.length?s.items.slice(0,2).map(i=>`${i.b} · ${i.l} · ${i.w}`).join('; ')+(s.items.length>2?` (+${s.items.length-2} more)`:''):s.keys.length?s.keys.slice(0,2).map(keyLabel).join('; ')+(s.keys.length>2?` (+${s.keys.length-2})`:''):s.site?'Site work, not placed on the model':'Off site: raise at the meeting';
+const PIN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+function fcard(s){const a=s.act||s.pa||{};
+  return`<li class="plf"><div class="plfh"><span class="pp p${s.pr}">P${s.pr}</span>${s.id?`<b class="aid">${esc(s.id)}</b>`:'<b class="aid">Walk item</b>'}<span class="an">${esc(a.n||(s.items[0]||{}).w||'')}</span>${s.tier===1?'<span class="crt">Longest path</span>':s.tier===2?'<span class="crt c2">Critical</span>':''}${s.act&&s.act.how==='name'&&s.keys.length?'<span class="src">(placed by name)</span>':''}</div>
+  ${s.site?'':`<p class="src plw">${esc((a.w||[]).slice(0,3).join(' > '))}</p>`}
   <ul class="plr">${s.rs.map(r=>`<li><span class="tg t-${r.c}">${CATS[r.c]}</span>${esc(r.t)}</li>`).join('')}</ul>
-  ${s.crit?`<p class="nxq"><b>Can the next trade start here?</b> Record the receiving trade, the constraint, who owns it and the promised date.</p>`:''}
-  <div class="tools"><button class="btn pur" type="button" data-plc="${esc(s.key)}">Compare and fill</button>${s.items[0]?`<button class="btn" type="button" data-plw="${esc(s.items[0].r)}">Walk it</button>`:''}${s.keys[0]?`<button class="btn" type="button" data-pl4="${esc(s.key)}">See in 4D</button>`:''}</div></article>`}
+  <div class="tools"><button class="btn${s.site?' pur':''}" type="button" data-plc="${esc(s.key)}">${s.site?'Compare and fill':'Compare'}</button>${s.items[0]?`<button class="btn" type="button" data-plw="${esc(s.items[0].r)}">Walk it</button>`:''}${s.keys[0]?`<button class="btn" type="button" data-pl4="${esc(s.key)}">See in 4D</button>`:''}</div></li>`}
+function pcard(g,i,quick){const list=shownIn(g,quick),n=g.finds.length,cc={};for(const s of g.finds)for(const c of new Set(s.rs.map(r=>r.c)))cc[c]=(cc[c]||0)+1;
+  return`<article class="plc p${g.pr}"><div class="plt"><span class="pp p${g.pr}">P${g.pr}</span><b class="aid">Stop ${i+1}</b><span class="an">${esc(g.label)}</span>${g.tier===1?'<span class="crt">Longest path</span>':''}</div>
+  <div class="ploc">${PIN}<span>${n} to check here: ${Object.keys(CATS).filter(c=>cc[c]).map(c=>`${cc[c]} ${CATS[c].toLowerCase()}`).join(' · ')}</span></div>
+  <ul class="plfs">${list.map(fcard).join('')}</ul>
+  ${n>list.length?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show all ${n} here</button>`:PL.open[g.id]&&n>(g.show||(quick?QF:8))?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show fewer</button>`:''}</article>`}
+function offBox(v){if(!v.off.length)return'';const lim=v.quick?10:PL.offN,l=v.off.slice(0,lim);
+  return`<div class="box ploff"><div class="hd"><h2>Off site: raise at the meeting (${v.off.length})</h2><span class="src">Engineering, procurement, approvals and milestones. They cannot be walked, but they hold up the site. Worst first.</span></div>
+  <ul class="plfs">${l.map(fcard).join('')}</ul>${v.off.length>l.length?(v.quick?`<p class="src">Showing the top ${l.length}. Switch to Deep walk for all ${v.off.length}.</p>`:`<button class="btn" type="button" id="ploffm">Show ${Math.min(50,v.off.length-l.length)} more</button>`):''}</div>`}
+let busyT=0;
+function busy(m){PL.busy=m;render()}
+function busyP(m){PL.busy=m;const now=Date.now();if(now-busyT<200)return;busyT=now;const e=$('#v-plan .plbusy');if(e)e.textContent=m;else render()}
 function render(){const v=$('#v-plan');if(!v)return;if(!PL.list&&!PL.busy){PL.busy='Loading…';loadList().then(refresh).catch(e=>{PL.busy='';PL.err=e.message;render()})}
-  const L=PL.list||[],opt=(id,sel)=>L.map(x=>`<option value="${esc(x.id)}" ${x.id===sel?'selected':''}>${esc(fD(x.dd))} · ${esc(x.name)}</option>`).join('');
-  const S=PL.sum,o=PL.o,all=PL.stops,cnt=c=>all.filter(s=>s.rs.some(r=>r.c===c)).length,bl=['All',...BUILD.filter(b=>b!=='Tower 2').concat(['Not matched'])];
-  const warn=[];if(S){if(S.n&&S.matched/S.n<.5)warn.push(`Only ${S.matched} of ${S.n} activities matched a walk location. Check it is the full programme export.`);
-    if(S.prevN&&Math.abs(S.n-S.prevN)/S.prevN>.2)warn.push(`Activity count changed from ${S.prevN} to ${S.n}. Make sure both files are complete exports of the same project.`);
-    if(S.prevProj&&S.proj&&S.prevProj!==S.proj)warn.push(`Different project codes: ${S.prevProj} and ${S.proj}.`)}
-  const l=shown();
+  const L=PL.list||[],opt=sel=>L.map(x=>`<option value="${esc(x.id)}" ${x.id===sel?'selected':''}>${esc(fD(x.dd))} · ${esc(x.name)}</option>`).join('');
+  const S=PL.sum,o=PL.o,all=PL.stops,cnt=c=>all.filter(s=>s.rs.some(r=>r.c===c)).length,V=S?view():null,num=x=>Number(x||0).toLocaleString('en-GB');
+  const bl=['All',...BUILD.filter(b=>b!=='Tower 2'),'Not matched','Off site'],bn=b=>b==='All'?all.length:all.filter(s=>s.b===b).length;
+  const warn=[];if(S){if(!S.site)warn.push('No site activities were found in this file. Check it is the full programme, not only the engineering or procurement part.');
+    else if(S.loc/S.site<.5)warn.push(`Only ${num(S.loc)} of ${num(S.site)} site activities could be placed on the building model. The rest are still on the walk, grouped by their WBS.`);
+    if(S.prevN&&Math.abs(S.n-S.prevN)/S.prevN>.2)warn.push(`Activity count changed from ${num(S.prevN)} to ${num(S.n)}. Make sure both files are complete exports of the same project.`);
+    if(S.prevProj&&S.proj&&S.prevProj!==S.proj)warn.push(`Different project codes: ${S.prevProj} and ${S.proj}.`);
+    if(S.projects>1)warn.push(`This XER holds ${S.projects} projects. The one with the most activities was used${S.proj?' ('+S.proj+')':''}.`)}
   v.innerHTML=`<div class="box plhead"><div class="hd"><h2>Walk planner</h2><span class="src">After each Wednesday walk, upload ASC's updated programme. The planner ranks what the team should verify next Wednesday.</span></div>
-   <div class="tools"><label class="btn pur" for="plfile"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg> Upload programme (P6 XER or Excel)</label><input type="file" id="plfile" accept=".xer,.xlsx,.xls,.csv" hidden>
-   ${L.length?`<label class="plsel">This issue <select id="plcur">${opt('plcur',PL.cur)}</select></label><label class="plsel">Compared with <select id="plprev"><option value="">The walk only</option>${opt('plprev',PL.prev)}</select></label>`:''}</div>
-   ${PL.busy?`<p class="src plbusy">${esc(PL.busy)}</p>`:''}${PL.err?`<p class="src" style="color:var(--red);font-weight:600">${esc(PL.err)}</p>`:''}
-   ${S?`<div class="plsum"><span><b>${fD(S.dd)}</b>data date</span><span><b>${S.n}</b>activities</span><span><b>${S.matched}</b>matched to walk locations (${S.n?Math.round(S.matched/S.n*100):0}%)</span><span><b>${S.crit}</b>critical</span>${S.prevN?`<span><b>${S.added}</b>new</span><span><b>${S.gone}</b>disappeared</span>`:''}<span><b>${fD(S.nw)}</b>next walk</span></div>`:''}
+   <div class="tools"><label class="btn pur" for="plfile"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg> Upload programme (P6 XER, Excel or zip)</label><input type="file" id="plfile" accept=".xer,.xlsx,.xls,.csv,.zip" multiple hidden>
+   ${L.length?`<label class="plsel">This issue <select id="plcur">${opt(PL.cur)}</select></label><label class="plsel">Compared with <select id="plprev"><option value="">The walk only</option>${opt(PL.prev)}</select></label>${S?'<button class="btn" type="button" id="plre">Recheck</button>':''}`:''}</div>
+   ${PL.busy?`<p class="src plbusy">${esc(PL.busy)}</p>`:''}${PL.err?`<p class="src" style="color:var(--red);font-weight:600">${esc(PL.err)}</p>`:''}${PL.note?`<p class="src">${esc(PL.note)}</p>`:''}
+   ${S?`<div class="plsum"><span><b>${fD(S.dd)}</b>data date</span><span><b>${num(S.n)}</b>activities</span><span><b>${num(S.site)}</b>site activities, ${S.site?Math.round(S.loc/S.site*100):0}% placed on the model</span>
+    ${S.nDP?`<span><b>${num(S.nDP)}</b>${S.hasDP?'open on the longest path':'open on the critical path'}</span>`:''}${S.minTF!=null?`<span><b>${num(S.neg)}</b>open with no float left${S.minTF<0?', worst '+S.minTF+' d':''}</span>`:''}
+    ${S.prevN?`<span><b>${num(S.fin)}</b>reported finished since ${fD(S.pdd)}</span>${S.reopen?`<span><b style="color:var(--red)">${num(S.reopen)}</b>reopened after a reported finish</span>`:''}<span><b>${num(S.pushed)}</b>pushed 7 days or more</span><span><b>${num(S.added)}</b>new</span><span><b>${num(S.gone)}</b>disappeared</span>`:''}
+    ${S.end?`<span><b>${fD(S.end)}</b>forecast completion${S.late>0?', '+S.late+' d after plan':''}</span>`:''}<span><b>${fD(S.nw)}</b>next walk</span></div>`:''}
    ${warn.map(w=>`<p class="plwarn">${esc(w)}</p>`).join('')}
-   ${!L.length&&!PL.busy?`<p class="src">No programme uploaded yet. Ask ASC for the native P6 file (XER) of each update. An Excel export with Activity ID, Activity Name, Start, Finish, % Complete and Total Float also works.</p>`:''}</div>
-  ${S?`<div class="box plctl"><div class="seg4" role="group"><button type="button" data-plm="quick" aria-pressed="${o.mode==='quick'}">Quick walk (${Math.min(QUICK,all.filter(s=>s.pr<3).length)})</button><button type="button" data-plm="deep" aria-pressed="${o.mode==='deep'}">Deep walk (${all.length})</button></div>
-   <div class="sc4">${bl.map(b=>`<button type="button" class="chip" data-plb="${esc(b)}" aria-pressed="${o.b===b}">${esc(b==='Basement'?'Basements':b)}</button>`).join('')}</div>
-   <div class="sc4 zn4"><button type="button" class="chip" data-plk="all" aria-pressed="${o.cat==='all'}">All checks</button>${Object.keys(CATS).map(c=>`<button type="button" class="chip" data-plk="${c}" aria-pressed="${o.cat===c}"><span class="tg t-${c}" style="margin:0"></span>${CATS[c]} (${cnt(c)})</button>`).join('')}</div>
+   ${!L.length&&!PL.busy?`<p class="src">No programme uploaded yet. Ask ASC for the native P6 file (XER) of each update. A zip of XER files works too, and so does an Excel export with Activity ID, Activity Name, Start, Finish, % Complete and Total Float.</p>`:''}</div>
+  ${S?`<div class="box plctl"><div class="seg4" role="group"><button type="button" data-plm="quick" aria-pressed="${o.mode==='quick'}">Quick walk (${V.quick?V.places.length:Math.min(QUICK,V.nAll)} stops)</button><button type="button" data-plm="deep" aria-pressed="${o.mode==='deep'}">Deep walk (${num(V.nAll)} stops)</button></div>
+   <p class="src" style="margin:0">${V.quick?`The ${V.places.length} stops that matter most: the longest path first, then the worst place in every building, with the top checks in each.`:`Every place with something to check: ${num(V.nFind)} checks in ${num(V.nAll)} places.`} On critical work, open <b>Compare and fill</b> and record if the next trade can start: the trade, the constraint, who owns it and the promised date.</p>
+   <div class="sc4">${bl.map(b=>`<button type="button" class="chip" data-plb="${esc(b)}" aria-pressed="${o.b===b}">${esc(b==='Basement'?'Basements':b)} (${num(bn(b))})</button>`).join('')}</div>
+   <div class="sc4 zn4"><button type="button" class="chip" data-plk="all" aria-pressed="${o.cat==='all'}">All checks</button>${Object.keys(CATS).map(c=>`<button type="button" class="chip" data-plk="${c}" aria-pressed="${o.cat===c}"><span class="tg t-${c}" style="margin:0"></span>${CATS[c]} (${num(cnt(c))})</button>`).join('')}</div>
    <div class="tools"><div class="seg4" role="group"><button type="button" data-pls="pri" aria-pressed="${o.sort==='pri'}">By priority</button><button type="button" data-pls="route" aria-pressed="${o.sort==='route'}">By route</button></div>
    <input id="plq" type="search" placeholder="Search ID, activity or location" value="${esc(o.q)}" style="flex:1 1 200px"><button class="btn" type="button" id="pl4all">Walk plan in 4D</button><button class="btn" type="button" id="plxl">Excel walk list</button></div></div>
-  <div class="plist">${l.length?l.map(card).join(''):'<div class="empty">Nothing to check for this filter.</div>'}</div>`:''}`;
-  publish()}
+  <div class="plist">${V.places.length?V.places.map((g,i)=>pcard(g,i,V.quick)).join(''):o.b==='Off site'?'':'<div class="empty">Nothing to check on site for this filter.</div>'}</div>${offBox(V)}`:''}`;
+  publish(V)}
 async function refresh(){PL.busy='';PL.err='';if(!PL.cur){PL.stops=[];PL.sum=null;render();return}
-  try{PL.busy='Comparing the programme with the walk…';render();const cur=await getDoc(PL.cur),prev=await getDoc(PL.prev);PL.stops=compute(cur,prev);PL.busy=''}catch(e){PL.busy='';PL.err=e.message||'Could not load the programme.'}render()}
+  try{busy('Comparing the programme with the walk…');await new Promise(r=>setTimeout(r,30));const cur=await getDoc(PL.cur),prev=await getDoc(PL.prev);PL.stops=compute(cur,prev);PL.open={};PL.offN=30;PL.busy=''}
+  catch(e){PL.busy='';PL.stops=[];PL.sum=null;PL.err=e.offline?'No signal. The programme opens when you are back online.':e.message||'Could not load the programme.'}render()}
+// 4D asks for the plan without the Plan tab having been opened first
+function bg(){if(PL.list||PL.busy)return;PL.busy='Loading…';loadList().then(refresh).catch(e=>{PL.busy='';PL.err=e.message})}
 
-/* ---- upload ---- */
-async function upload(f){if(!f)return;if(!SW.canSend()){toast('View only.');return}PL.err='';PL.busy=`Reading ${f.name}…`;render();
-  try{const buf=await f.arrayBuffer();let r;
-    if(/\.xer$/i.test(f.name))r=parseXER(new TextDecoder('windows-1252').decode(buf));
-    else if(/\.(xlsx|xls|csv)$/i.test(f.name)){await lib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');r=parseSheet(XLSX.read(buf,{type:'array',cellDates:true}))}
-    else throw new Error('Use the P6 XER file or an Excel export. PDF programmes cannot be compared.');
-    const dup=(PL.list||[]).find(x=>x.name===f.name&&x.dd===r.dd&&x.n===r.acts.length);
-    if(dup){PL.busy='';PL.cur=dup.id;PL.prev=prevOf(dup.id);toast(`Already uploaded on ${fD(String(dup.at).slice(0,10))}. Showing that issue.`);await refresh();return}
-    let m=0;for(const a of r.acts)if(tagAct(a).k.length)m++;
-    PL.busy=`Saving ${r.acts.length} activities (${m} matched to walk locations)…`;render();
-    const res=await SW.api('prog',{method:'POST',body:JSON.stringify({meta:{name:f.name,proj:r.proj,dd:r.dd,src:r.src},acts:r.acts})});
-    await loadList();PL.cur=res.meta.id;PL.prev=prevOf(res.meta.id);toast(`Programme saved: ${r.acts.length} activities, data date ${fD(r.dd)}.`);await refresh()}
-  catch(e){PL.busy='';PL.err=e.message||'The file could not be read.';render()}}
+/* ---- upload: any number of XER, Excel or zip files; each programme inside is read, packed small and saved ---- */
+function pack(r){if(!r.wbs){const ix=new Map();r.wbs=[];for(const a of r.acts){const k=(a.w||[]).join('\u0001');let i=ix.get(k);if(i==null){i=r.wbs.length;ix.set(k,i);r.wbs.push(a.w||[])}a.wi=i}}
+  return r.acts.map(a=>{const o={i:a.i,n:a.n,wi:a.wi,s:a.s,pc:a.pc};for(const k of['as','af','fs','ff','ps','pf','su'])if(a[k])o[k]=a[k];if(a.tf!=null)o.tf=a.tf;if(a.cr)o.cr=1;if(a.dp)o.dp=1;if(a.ty)o.ty=a.ty;if(a.pr&&a.pr.length)o.pr=a.pr;return o})}
+async function gzip(text){if(typeof CompressionStream==='undefined')return null;try{return await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob()}catch(e){return null}}
+async function one(j){let r;
+  if(/\.xer$/i.test(j.name)){busy(`Reading ${j.name}…`);r=await readXER(await j.open(),j.size,f=>busyP(`Reading ${j.name}… ${Math.round(f*100)}%`))}
+  else if(/\.(xlsx|xls|csv)$/i.test(j.name)){busy(`Reading ${j.name}…`);await lib(XLSX_URL);r=parseSheet(XLSX.read(await new Response(await j.open()).arrayBuffer(),{type:'array',cellDates:true}))}
+  else if(/\.xml$/i.test(j.name))throw new Error('This is a P6 XML file. Export it from P6 as XER instead: File, Export, Primavera PM (XER).');
+  else throw new Error('Use the P6 XER file or an Excel export. PDF programmes cannot be compared.');
+  if(r.cut)PL.note=`${j.name} looks cut off: it has no end marker${r.links?'':' and no links between activities'}. It was read as far as it goes. If the result looks wrong, ask ASC to send it again.`;
+  const dup=(PL.list||[]).find(x=>x.v===2&&x.name===j.name&&x.dd===r.dd&&x.n===r.acts.length);if(dup)return{meta:dup,dup:true};
+  busy(`Saving ${j.name}: ${r.acts.length.toLocaleString('en-GB')} activities…`);
+  const meta={name:j.name,proj:r.proj,dd:r.dd,src:r.src,n:r.acts.length,...(r.info||{})},text=JSON.stringify({v:2,meta,wbs:r.wbs||(pack(r),r.wbs),acts:pack(r)}),gz=await gzip(text);
+  const res=await SW.api('prog',{method:'POST',body:gz||new Blob([text]),headers:{'content-type':'application/octet-stream','x-prog-meta':encodeURIComponent(JSON.stringify(meta)),'x-prog-enc':gz?'gzip':'json'}});
+  return{meta:res.meta}}
+async function upload(files){files=[...(files||[])];if(!files.length)return;if(!SW.canSend()){toast('View only.');return}PL.err='';PL.note='';const done=[];
+  try{const jobs=[];
+    for(const f of files){
+      if(/\.zip$/i.test(f.name)){busy(`Opening ${f.name}…`);const en=(await zipList(f)).filter(x=>/\.(xer|xlsx|xls|csv)$/i.test(x.name)&&!/(^|\/)(__MACOSX|\.)/.test(x.name));
+        if(!en.length)throw new Error('There is no XER or Excel programme inside this zip.');
+        for(const x of en)jobs.push({name:x.name.split('/').pop(),size:x.usize,open:()=>zipOpen(f,x)})}
+      else jobs.push({name:f.name,size:f.size,open:async()=>f.stream?f.stream():new Response(f).body})}
+    for(const j of jobs)done.push(await one(j));
+    await loadList();const L=PL.list||[],top=L[L.length-1],up=done.map(d=>d.meta).sort((a,b)=>a.dd<b.dd?1:-1)[0],fresh=done.filter(d=>!d.dup);
+    PL.cur=top?top.id:up.id;PL.prev=prevOf(PL.cur);const pv=L.find(x=>x.id===PL.prev),showing=top&&top.id!==up.id?` Showing the latest issue, ${fD(top.dd)}${pv?', compared with '+fD(pv.dd):''}.`:pv?` Compared with ${fD(pv.dd)}.`:'';
+    toast((fresh.length>1?`${fresh.length} programmes saved.`:fresh.length?`Programme saved: ${up.n.toLocaleString('en-GB')} activities, data date ${fD(up.dd)}.`:`Already uploaded (data date ${fD(up.dd)}).`)+showing);await refresh()}
+  catch(e){PL.busy='';PL.err=e.offline?'No signal. Upload the programme when you are back online.':e.message||'The file could not be read.';if(done.length){try{await loadList()}catch(x){}}render()}}
 
 /* ---- compare sheet ---- */
-function rowsFor(a){if(!a)return null;return{pc:a.pc+'%',fs:(a.as?'A ':'')+fD(a.fs),ff:(a.af?'A ':'')+fD(a.ff),tf:a.tf==null?'':a.tf+' d',st:{C:'Complete',A:'In progress',N:'Not started'}[a.s],cr:a.cr?'Yes':'No'}}
+function rowsFor(a){if(!a)return null;return{pc:a.pc+'%',fs:(a.as?'A ':'')+fD(a.fs),ff:(a.af?'A ':'')+fD(a.ff),tf:a.tf==null?'':a.tf+' d',st:{C:'Complete',A:'In progress',N:'Not started'}[a.s],cr:a.dp?'Longest path':a.cr?'Yes':'No'}}
 function chg(x,y,k){if(!x||!y)return'';if(k==='pc'){const g=parseInt(y.pc)-parseInt(x.pc);return g?`<b class="${g>0?'up':'dn'}">${g>0?'+':''}${g} pts</b>`:''}
   if(k==='ff'||k==='fs'){const a=PL.cs.pa&&PL.cs.pa[k],b=PL.cs.act&&PL.cs.act[k],d=dd(b,a);return d?`<b class="${d>0?'dn':'up'}">${d>0?'+':''}${d} d</b>`:''}
   if(k==='tf'){const a=PL.cs.pa&&PL.cs.pa.tf,b=PL.cs.act&&PL.cs.act.tf;if(a==null||b==null)return'';const d=Math.round((b-a)*10)/10;return d?`<b class="${d<0?'dn':'up'}">${d>0?'+':''}${d} d</b>`:''}
@@ -257,15 +402,18 @@ function openCmp(key){const s=PL.stops.find(x=>x.key===key);if(!s)return;PL.cs=s
    <div class="tools" style="margin-top:10px">${it0?`<button class="btn pur" type="button" data-plw="${esc(it0.r)}">Walk it</button>`:''}${s.keys[0]?`<button class="btn" type="button" data-pl4="${esc(s.key)}">See in 4D</button>`:''}<button class="btn" type="button" data-plx>Close</button></div>`;
   $('#plov').classList.add('show');$('#plsh').scrollTop=0}
 
-/* ---- Excel walk list ---- */
-async function excel(){try{await lib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js')}catch(e){toast('Could not load the Excel tool.');return}
-  const l=shown(),cm=(PL.list||[]).find(x=>x.id===PL.cur)||{},rows=[[`Uptown Phase 2 walk plan for ${fD(PL.sum.nw)}, programme ${cm.name||''} (data date ${fD(cm.dd)})`],[],['#','Priority','Score','Activity ID','Activity','Building','Location','Checks','Why it is on the walk','ASC %','Team %','Forecast finish','Total float (d)','Critical','Next trade','Constraint','Owner','Promised date','Verified (Y/N)','Notes']];
-  l.forEach((s,i)=>{const a=s.act||s.pa||{},tm=s.tm;rows.push([i+1,'P'+s.pr,s.score,s.id,a.n||'',s.b,locTxt(s),[...new Set(s.rs.map(r=>CATS[r.c]))].join(', '),s.rs.map(r=>r.t).join(' | '),a.pc==null?'':a.pc,tm?Math.round(tm.p):'',fD(a.ff),a.tf==null?'':a.tf,a.cr?'Yes':'','','','','','',''])});
-  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[4,8,6,12,40,10,40,22,70,6,6,11,8,7,16,22,14,12,10,30].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Walk plan');
-  XLSX.writeFile(wb,`Uptown_Walk_Plan_${PL.sum.nw}.xlsx`)}
+/* ---- Excel walk list: what is on screen, stop by stop, with columns to fill on site ---- */
+async function excel(){try{await lib(XLSX_URL)}catch(e){toast('Could not load the Excel tool.');return}
+  const v=view(),cm=(PL.list||[]).find(x=>x.id===PL.cur)||{},title=`Uptown Phase 2 ${v.quick?'quick':'deep'} walk plan for ${fD(PL.sum.nw)}, programme ${cm.name||''} (data date ${fD(cm.dd)})`;
+  const head=['Stop','Place','Priority','Score','Activity ID','Activity','WBS','Checks','Why it is on the walk','ASC %','Team %','Forecast finish','Total float (d)','Longest path','Critical','Next trade','Constraint','Owner','Promised date','Verified (Y/N)','Verified %','Notes'];
+  const row=(s,stop,place)=>{const a=s.act||s.pa||{},tm=s.tm;return[stop,place,'P'+s.pr,s.score,s.id,a.n||(s.items[0]||{}).w||'',(a.w||[]).join(' > '),[...new Set(s.rs.map(r=>CATS[r.c]))].join(', '),s.rs.map(r=>r.t).join(' | '),a.pc==null?'':a.pc,tm?Math.round(tm.p):'',fD(a.ff),a.tf==null?'':a.tf,a.dp?'Yes':'',a.cr?'Yes':'','','','','','','','']};
+  const rows=[[title],[],head];v.places.forEach((g,i)=>{for(const s of(v.quick?shownIn(g,true):g.finds))rows.push(row(s,i+1,g.label))});
+  const cols=[5,26,8,6,16,44,44,22,70,6,6,11,8,8,7,16,22,14,12,10,9,30].map(w=>({wch:w})),wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=cols;XLSX.utils.book_append_sheet(wb,ws,'Walk plan');
+  const off=v.off.slice(0,v.quick?10:5000);if(off.length){const r2=[['Off site: raise at the meeting. Engineering, procurement, approvals and milestones that hold up the site.'],[],head];for(const s of off)r2.push(row(s,'','Off site'));const w2=XLSX.utils.aoa_to_sheet(r2);w2['!cols']=cols;XLSX.utils.book_append_sheet(wb,w2,'Off site')}
+  XLSX.writeFile(wb,`Uptown_${v.quick?'Quick':'Deep'}_Walk_Plan_${PL.sum.nw}.xlsx`)}
 
 /* ---- events ---- */
-document.addEventListener('change',e=>{const t=e.target;if(t.id==='plfile'){upload(t.files[0]);t.value='';return}
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='plfile'){const f=[...t.files];t.value='';upload(f);return}
   if(t.id==='plcur'){PL.cur=t.value;PL.prev=prevOf(PL.cur);refresh();return}
   if(t.id==='plprev'){PL.prev=t.value;refresh();return}});
 document.addEventListener('input',e=>{if(e.target.id==='plq'){PL.o.q=e.target.value;clearTimeout(PL.qt);PL.qt=setTimeout(()=>{const p=e.target.selectionStart;render();const q=$('#plq');if(q){q.focus();try{q.setSelectionRange(p,p)}catch(x){}}},250)}});
@@ -274,10 +422,13 @@ document.addEventListener('submit',e=>{if(e.target.id!=='plnx')return;e.preventD
   setEntry(it.r,{nx,aid:s.id||undefined});toast('Hand-over saved. It comes back on next Wednesday’s plan.');$('#plov').classList.remove('show')});
 document.addEventListener('click',e=>{const t=e.target.closest('button,[data-plx]');if(!t)return;
   if(t.dataset.plx!==undefined||t.id==='plov'){$('#plov').classList.remove('show');return}
-  if(t.dataset.plm){PL.o.mode=t.dataset.plm;render();return}if(t.dataset.plb){PL.o.b=t.dataset.plb;render();return}if(t.dataset.plk){PL.o.cat=t.dataset.plk;render();return}if(t.dataset.pls){PL.o.sort=t.dataset.pls;render();return}
+  if(t.dataset.plm){PL.o.mode=t.dataset.plm;PL.open={};render();return}if(t.dataset.plb){PL.o.b=t.dataset.plb;render();return}if(t.dataset.plk){PL.o.cat=t.dataset.plk;render();return}if(t.dataset.pls){PL.o.sort=t.dataset.pls;render();return}
+  if(t.dataset.plo!==undefined){PL.open[t.dataset.plo]=!PL.open[t.dataset.plo];render();return}
+  if(t.id==='ploffm'){PL.offN+=50;render();return}
+  if(t.id==='plre'){refresh();return}
   if(t.dataset.plc||t.dataset.pl){openCmp(t.dataset.plc||t.dataset.pl);return}
   if(t.dataset.plw){$('#plov').classList.remove('show');ui.due=false;openItem(t.dataset.plw);return}
   if(t.dataset.pl4){const s=PL.stops.find(x=>x.key===t.dataset.pl4);$('#plov').classList.remove('show');publish();show('4d');if(s&&s.keys[0])D4.focusKey(s.keys[0],'W');return}
   if(t.id==='pl4all'){publish();show('4d');D4.focusKey&&setTimeout(()=>{const b=$('#seg4 button[data-m4="W"]');if(b)b.click()},300);return}
   if(t.id==='plxl'){excel();return}});
-return{render,tagAct,parseXER,compute,PL}})();
+return{render,bg,tagAct,readXER,compute,view,PL}})();
