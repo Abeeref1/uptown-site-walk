@@ -1,13 +1,14 @@
-/* ---------- walk planner: ASC's programme issue vs the walk and the previous issue ---------- */
+/* ---------- walk planner: ASC's weekly programme is a claim. It is checked against the approved baseline in this app (the walk register) and against the walk. ---------- */
 const PLAN_UI=(()=>{
-const PL={list:null,docs:{},cur:'',prev:'',stops:[],sum:null,busy:'',err:'',note:'',o:{mode:'quick',b:'All',cat:'all',sort:'pri',q:''},open:{},offN:30,cs:null};
+const PL={list:null,docs:{},cur:'',prev:'',stops:[],rows:[],sum:null,busy:'',err:'',note:'',o:{mode:'quick',b:'All',cat:'all',sort:'pri',q:''},open:{},acts:{},loose:{},offN:30,cs:null};
 const GEN=new Set(['works','work','level','levels','area','areas','floor','installation','install','final','first','second','third','fix','tower','zone','podium','basement','complete','completion','general','including','other','room','rooms','services','system','systems','testing','with','from','grid']),QUICK=12,QF=4,PODL=['B3','B2','B1','GF','P01','P02','P03','P04','P05'],ZP=['Z5A','Z5B','Z1','Z3','Z4','Z2'];
 const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-const CATS={claim:'Claim to verify',crit:'Critical',open:'Open from last walk',missed:'Missed or moved',odd:'Unusual progress',gone:'Disappeared'};
-const VERIFY={claim:'Compare the percentages and their dates. Where ASC reports far more than the team recorded, or reports a finish, check what is installed and ask for the inspection or handover reference.',
-  crit:'Check the workface, access, outstanding approvals and remaining duration. Ask: can the next trade start here?',
+const CATS={claim:'Claim to confirm',base:'Against the baseline',open:'Open from last walk',missed:'Missed or moved',odd:'Unusual progress',crit:'ASC says critical',gone:'Disappeared'};
+const VERIFY={claim:'ASC’s % is a claim until the walk confirms it. Compare it with what is installed and type what you see. Where ASC reports a finish, ask for the inspection or handover reference.',
+  base:'The approved baseline is the yardstick. Check why the work is behind it, what is blocking it, and whether ASC’s new forecast can be met.',
+  crit:'ASC’s own update flags this as critical. Check the workface, access, outstanding approvals and remaining duration. Ask: can the next trade start here?',
   open:'Revisit the same location and check whether the agreed action was carried out.',
-  missed:'Check finishes due by the next walk, starts and finishes the last issue promised that did not happen, forecasts pushed back, and activities reopened after a reported finish.',
+  missed:'Check finishes ASC says are due by the next walk, starts and finishes the last issue promised that did not happen, forecasts pushed back, and activities reopened after a reported finish.',
   odd:'Recount big gains, verify progress reductions and future-dated actuals, and check work reported in progress or finished while its predecessor is still open.',
   gone:'Check whether ASC renumbered the activity, moved its scope to another activity, or dropped it.'};
 
@@ -193,160 +194,239 @@ const OFF_N=/\b(submit|submission|approv|review|procure|purchas|order|deliver|fa
 function siteOf(a){const w=a.w||[],root=w[0]||'';if(OFF_ROOT.test(root))return false;if(a.k&&a.k.length)return true;if(a.ty==='M')return false;
   if(SITE_W.test(root))return!DOC_W.test(w.slice(1).join(' | '));
   const path=w.join(' | ');if(SITE_W.test(path))return!DOC_W.test(path);return!OFF_N.test(path+' '+a.n)}
-/* a place is one stop on the walk: a building and a level, or a WBS branch when the model has no place for it */
+/* a place is one stop on the walk: a building and a level, the way the Walk tab is laid out */
 const lvLab=l=>/^L\d\d$/.test(l)?'Level '+(+l.slice(1)):l==='Facade'?'Façade':l;
+const itemB=it=>it.b==='Tower 2'||/^Zone/.test(it.b)?'Podium':it.b;
 function placeOf(s){const k=s.keys[0];
   if(k){const p=k.split('/');if(p[0]==='SITE')return['Site','External'];if(p[0]==='BR')return['Podium','Bridges to Tower 2'];if(p[0]==='POD')return['Podium',p[1]==='ALL'?'Facade':'Roof and terraces'];
     return[/^B\d$/.test(p[1])?'Basement':p[0]==='T3'||p[0]==='Z1'?'Tower 3':p[0]==='T4'||p[0]==='Z2'?'Tower 4':'Podium',p[1]==='VT'?'Lifts':p[2]==='FAC'?'Facade':p[1]==='ROOF'?'Roof':p[1]]}
-  const it=s.items[0];if(it)return[it.b==='Tower 2'||/^Zone/.test(it.b)?'Podium':it.b,it.l];
   return['Not matched',((s.act||s.pa||{}).w||[]).slice(0,3).join(' > ')||'Other site work']}
 
-/* ---- the checks ---- */
+/* ---- step 1: read ASC's file for what it claims and what it changed since its last issue ---- */
 function nextWed(dd){let t=today();const x=dd?new Date(dd+'T00:00:00'):null;if(x&&!isNaN(x)&&x>t)t=x;const d=(3-t.getDay()+7)%7;return new Date(t.getTime()+d*DAY)}
 function itemsByKey(){const m={};for(const it of ALL())for(const k of D4.keysOf(it))(m[k]=m[k]||[]).push(it);return m}
 function team(items,wk){let n=0,s=0,w=null,rec=null;for(const it of items){const L=latest(it,wk);if(!L)continue;if(L.rec){rec=rec==null?L.p:rec;continue}n++;s+=L.p;if(!w||L.w>w)w=L.w}return n?{p:s/n,w,n}:rec!=null?{p:rec,w:'2026-11-13',n:0,rec:true}:null}
 function score(rs){const w=rs.map(r=>r.w).sort((a,b)=>b-a);return Math.round(w.reduce((s,x,i)=>s+x/Math.pow(2,i),0))}
-const prOf=s=>s>=80?1:s>=55?2:3;
-function compute(cur,prev){const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?prev.meta.dd:null,nw=nextWed(ddc),nwI=isoD(nw),look=isoD(new Date(nw.getTime()+14*DAY)),IBK=itemsByKey(),stops=[],byItem={};
+const prOf=s=>s>=80?1:s>=55?2:3,R=x=>Math.round(x);
+// a walk item's rank: its strongest reason decides, the next two only nudge it
+function rank(rs){return Math.round((rs[0]?rs[0].w:0)+(rs[1]?rs[1].w/3:0)+(rs[2]?rs[2].w/6:0))}
+// what ASC's own file shows is supporting evidence, so each kind is capped below the baseline and walk checks
+const CAPK={reopen:82,jump:60,future:46,misfin:42,fin:44,gone:60,stall:38,misstart:34,due:36,pushed:30,seq:26,crit:26,down:36,susp:40};
+function compute(cur,prev){const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?prev.meta.dd:null,nw=nextWed(ddc),nwI=isoD(nw),look=isoD(new Date(nw.getTime()+14*DAY)),IBK=itemsByKey(),stops=[];
   const back=n=>{const x=ds(ddc);return x?isoD(new Date(x.getTime()-n*DAY)):''},wkAgo=back(7),recent=back(45),gapD=ddp?dd(ddc,ddp)||0:0;
   const itemsOf=(keys,name)=>{const s=new Set(),o=[];for(const k of keys)for(const it of IBK[k]||[])if(!s.has(it.r)){s.add(it.r);o.push(it)}
     if(!name||o.length<3)return o;const tk=String(name).toLowerCase().match(/[a-z]{4,}/g)||[],w=tk.filter(x=>!GEN.has(x));if(!w.length)return o;
     const hit=o.filter(it=>{const t=(it.w+' '+(it.e||'')+' '+(it.loc||'')).toLowerCase();return w.some(x=>t.includes(x.slice(0,6)))});return hit.length?hit:o};
-  // how tight the programme is: the longest path if P6 marked it, otherwise the lowest float
-  let minTF=null,hasDP=false,nDP=0,nNeg=0,nSite=0,nLoc=0,matched=0,added=0,fin=0,crit=0,reopen=0,pushed=0;
-  for(const a of cur.acts){a.site=siteOf(a);if(a.site){nSite++;if(a.k.length)nLoc++}if(a.s==='C')continue;if(a.cr)crit++;if(a.dp){hasDP=true;nDP++}if(a.tf!=null){if(minTF==null||a.tf<minTF)minTF=a.tf;if(a.tf<=0)nNeg++}}
+  // ASC's own view of what is critical: its longest path if P6 marked one, otherwise its lowest float. It is ASC's statement, not the yardstick.
+  let minTF=null,hasDP=false,nDP=0,nNeg=0,nSite=0,nLoc=0,added=0,fin=0,reopen=0,pushed=0;
+  for(const a of cur.acts){a.site=siteOf(a);if(a.site){nSite++;if(a.k.length)nLoc++}if(a.s==='C')continue;if(a.dp){hasDP=true;nDP++}if(a.tf!=null){if(minTF==null||a.tf<minTF)minTF=a.tf;if(a.tf<=0)nNeg++}}
   const edge=minTF==null?null:minTF+(minTF<0?5:0);
   const tierOf=a=>!a||a.s==='C'?0:a.dp||(!hasDP&&edge!=null&&a.tf!=null&&a.tf<=edge&&a.tf<=0)?1:a.cr||(a.tf!=null&&a.tf<=0)?2:a.tf!=null&&a.tf<=10?3:0;
   if(!hasDP)for(const a of cur.acts)if(tierOf(a)===1)nDP++;
-  for(const a of cur.acts){const items=a.site&&a.k.length?itemsOf(a.k,a.n):[],pa=prev?prev.by[a.i]||null:null,rs=[],T=tierOf(a),tb=T===1?14:T===2?8:0;if(items.length)matched++;if(prev&&!pa)added++;
+  for(const a of cur.acts){const pa=prev?prev.by[a.i]||null:null,rs=[],T=tierOf(a),tb=T===1?8:T===2?4:0;a.it=a.site&&a.k.length?itemsOf(a.k,a.n):null;if(prev&&!pa)added++;
     const newFin=a.s==='C'&&(pa?pa.s!=='C':!prev&&!!a.af&&a.af>wkAgo&&a.af<=ddc);if(pa&&pa.s!=='C'&&a.s==='C')fin++;
-    // 1 claim to verify: against the walk, and anything reported finished since the last issue
-    const tm=items.length?team(items,wk):null;let said=false;
-    if(tm&&!tm.rec){const g=a.pc-tm.p;if(g>=20){said=true;rs.push({c:'claim',w:58+Math.min(30,g/3)+(a.pc>=100?10:0),t:`ASC reports ${a.pc}% (data date ${fD(ddc)}). Team recorded ${Math.round(tm.p)}% on ${fD(tm.w)}.${a.pc>=100?' Ask for the inspection or handover reference.':''}`})}
-      else if(g<=-20)rs.push({c:'claim',w:24,t:`ASC reports only ${a.pc}% but the team recorded ${Math.round(tm.p)}% on ${fD(tm.w)}. ASC's programme may not be updated here.`})}
-    else if(tm&&tm.rec&&a.pc-tm.p>=40){said=true;rs.push({c:'claim',w:30,t:`ASC reports ${a.pc}%. Mace record of ${fD(tm.w)} showed ${Math.round(tm.p)}% and the team has not walked it since. Walk it to confirm.`})}
-    if(newFin&&a.site&&!said){const lp=pa?pa.dp:a.dp,wasCr=lp||(pa&&pa.cr);
-      rs.push({c:'claim',w:30+(lp?24:wasCr?16:0)+(pa&&pa.pc<50?10:0),t:pa?`Reported finished ${fD(a.af)} since the last issue (it was ${pa.pc}% on ${fD(ddp)})${lp?', on the longest path':wasCr?', critical':''}. Confirm it is complete on site${wasCr?' and ask for the inspection reference':''}.`:`Reported finished ${fD(a.af)}, in the week before the data date${lp?', on the longest path':''}. Confirm it is complete on site.`})}
-    // 2 critical: longest path first, then by how far the float has gone negative
-    if(T&&T<3&&(a.s==='A'||!a.fs||a.fs<=look)){const nc=!!(prev&&pa&&pa.s!=='C'&&!pa.cr&&!pa.dp),depth=minTF!=null&&minTF<0&&a.tf!=null&&a.tf<0?Math.round(18*Math.min(1,a.tf/minTF)):0;
-      rs.push({c:'crit',w:(T===1?70:36+depth)+(nc?16:0)+(a.s==='A'?6:0),nx:a.site?1:0,
-        t:`${nc?'Newly critical since the last issue'+(pa.tf!=null?` (float was ${pa.tf} d)`:'')+'. ':''}${T===1?(a.dp?'On the longest path':'On the critical path, lowest float in the programme'):'Critical'}${a.tf!=null?`, float ${a.tf} d`:''}${T===2&&minTF!=null&&minTF<0?` (worst is ${minTF} d)`:''}. ${a.s==='A'?`In progress at ${a.pc}%`:'Starts '+fD(a.fs)}, finish ${fD(a.ff)}.`})}
-    // 4 missed or moved
+    // a finish reported since the last issue is a claim to confirm
+    if(newFin&&a.site){const lp=pa?pa.dp:a.dp,wasCr=lp||(pa&&pa.cr);
+      rs.push({c:'claim',k:'fin',w:30+(lp?14:wasCr?8:0)+(pa&&pa.pc<50?10:0),t:pa?`ASC reports it finished on ${fD(a.af)} (it was ${pa.pc}% on ${fD(ddp)}). Confirm it is complete on site and ask for the inspection reference.`:`ASC reports it finished on ${fD(a.af)}, in the week before the data date. Confirm it is complete on site.`})}
+    // what ASC itself calls critical
+    if(T&&T<3&&(a.s==='A'||!a.fs||a.fs<=look)){const nc=!!(prev&&pa&&pa.s!=='C'&&!pa.cr&&!pa.dp),depth=minTF!=null&&minTF<0&&a.tf!=null&&a.tf<0?Math.round(14*Math.min(1,a.tf/minTF)):0;
+      rs.push({c:'crit',k:'crit',w:(T===1?44:24+depth)+(nc?14:0)+(a.s==='A'?4:0),nx:a.site?1:0,
+        t:`${nc?'Newly critical in ASC’s update'+(pa.tf!=null?` (its float was ${pa.tf} d)`:'')+'. ':''}ASC’s update ${T===1?(a.dp?'puts this on its longest path':'gives this its lowest float'):'shows this as critical'}${a.tf!=null?`, float ${a.tf} d`:''}. ${a.s==='A'?`ASC has it in progress at ${a.pc}%`:'ASC starts it '+fD(a.fs)}, finish ${fD(a.ff)}.`})}
+    // missed or moved since ASC's last issue
     if(a.s!=='C'){let told=false;const near=a.s==='A'||(!!a.fs&&a.fs<=look);
-      // a finish that was reported and then taken back is the strongest sign that a claim was wrong
-      if(pa&&pa.s==='C'){told=true;reopen++;rs.push({c:'missed',w:82+tb,t:`Reopened: the last issue reported it finished on ${fD(pa.af)}. Now it is back to ${a.pc}%${a.ff?', forecast finish '+fD(a.ff):''}. Ask what was actually done.`})}
-      else if(pa&&pa.ff&&pa.ff<=ddc){told=true;rs.push({c:'missed',w:42+tb,t:`The last issue said it would finish ${fD(pa.ff)}. Still open at ${a.pc}%${a.ff?', now forecast '+fD(a.ff):''}.`})}
-      else if(pa&&pa.s==='N'&&a.s==='N'&&pa.fs&&pa.fs<=ddc){told=true;rs.push({c:'missed',w:34+tb,t:`The last issue said it would start ${fD(pa.fs)}. Not started${a.fs?', now forecast '+fD(a.fs):''}.`})}
-      if(a.ff&&a.ff<=nwI)rs.push({c:'missed',w:(a.ff<ddc?52:44)+tb,t:a.ff<ddc?`Forecast finish ${fD(a.ff)} is before the data date and it is still open (${a.pc}%).`:`Due to finish by ${fD(nwI)} (forecast ${fD(a.ff)}), now at ${a.pc}%.`});
-      else if(!told&&pa&&pa.ff&&a.ff){const mv=dd(a.ff,pa.ff);if(mv>=7){pushed++;if(near)rs.push({c:'missed',w:30+Math.min(30,mv/7*5)+tb,t:`Finish pushed ${mv} days: ${fD(pa.ff)} in the last issue, now ${fD(a.ff)}.`})}}}
-    // 5 unusual progress or sequencing
+      if(pa&&pa.s==='C'){told=true;reopen++;rs.push({c:'missed',k:'reopen',w:82+tb,t:`Reopened: ASC’s last issue reported it finished on ${fD(pa.af)}. Now it is back to ${a.pc}%${a.ff?', forecast finish '+fD(a.ff):''}. Ask what was actually done.`})}
+      else if(pa&&pa.ff&&pa.ff<=ddc){told=true;rs.push({c:'missed',k:'misfin',w:42+tb,t:`ASC’s last issue said it would finish ${fD(pa.ff)}. Still open at ${a.pc}%${a.ff?', now forecast '+fD(a.ff):''}.`})}
+      else if(pa&&pa.s==='N'&&a.s==='N'&&pa.fs&&pa.fs<=ddc){told=true;rs.push({c:'missed',k:'misstart',w:34+tb,t:`ASC’s last issue said it would start ${fD(pa.fs)}. Not started${a.fs?', now forecast '+fD(a.fs):''}.`})}
+      if(a.ff&&a.ff<=nwI)rs.push({c:'missed',k:'due',w:(a.ff<ddc?52:44)+tb,t:a.ff<ddc?`ASC’s forecast finish ${fD(a.ff)} is before its own data date and it is still open (${a.pc}%).`:`ASC says it finishes by ${fD(nwI)} (forecast ${fD(a.ff)}). It reports ${a.pc}% now.`});
+      else if(!told&&pa&&pa.ff&&a.ff){const mv=dd(a.ff,pa.ff);if(mv>=7){pushed++;if(near)rs.push({c:'missed',k:'pushed',w:30+Math.min(30,mv/7*5)+tb,t:`ASC pushed the finish ${mv} days: ${fD(pa.ff)} in its last issue, now ${fD(a.ff)}.`})}}}
+    // unusual progress or sequencing in ASC's file
     if(pa){const gain=a.pc-pa.pc,lin=d=>{if(!pa.fs||!pa.ff)return null;const t0=ds(pa.fs),t1=ds(pa.ff),x=ds(d);return x<=t0?0:x>=t1?100:100*(x-t0)/(t1-t0)},e1=lin(ddp),e2=lin(ddc),exp=e1==null||e2==null?0:Math.max(0,e2-e1);
-      if(a.site&&!newFin&&gain>=25&&gain-exp>=20)rs.push({c:'odd',w:40+Math.min(25,(gain-exp)/4),t:`Jumped ${gain} points in one issue (${pa.pc}% to ${a.pc}%) when the last issue planned about ${Math.round(exp)} points. Recount on site.`});
-      else if(a.site&&gain<=-1&&pa.s!=='C')rs.push({c:'odd',w:36,t:`Progress went down: ${pa.pc}% to ${a.pc}%. Ask why.`});
-      else if(gain===0&&a.s==='A'&&pa.s==='A'&&T&&T<3&&gapD>=5)rs.push({c:'odd',w:T===1?46:36,t:`No progress since the last issue: still ${a.pc}% after ${gapD} days, on critical work. Check if it has stopped.`})}
-    if((a.as&&a.as>ddc)||(a.af&&a.af>ddc))rs.push({c:'odd',w:46,t:`Actual ${a.af&&a.af>ddc?'finish '+fD(a.af):'start '+fD(a.as)} is after the data date ${fD(ddc)}.`});
-    // work reported while the activity before it is still open: one of the two is wrong
+      if(a.site&&!newFin&&gain>=25&&gain-exp>=20)rs.push({c:'odd',k:'jump',w:40+Math.min(25,(gain-exp)/4),t:`ASC’s % jumped ${gain} points in one issue (${pa.pc}% to ${a.pc}%) when its last issue planned about ${Math.round(exp)} points. Recount on site.`});
+      else if(a.site&&gain<=-1&&pa.s!=='C')rs.push({c:'odd',k:'down',w:36,t:`ASC’s % went down: ${pa.pc}% to ${a.pc}%. Ask why.`});
+      else if(gain===0&&a.s==='A'&&pa.s==='A'&&T&&T<3&&gapD>=5)rs.push({c:'odd',k:'stall',w:T===1?46:36,t:`No progress in ASC’s file since its last issue: still ${a.pc}% after ${gapD} days, on work ASC calls critical. Check if it has stopped.`})}
+    if((a.as&&a.as>ddc)||(a.af&&a.af>ddc))rs.push({c:'odd',k:'future',w:46,t:`ASC’s actual ${a.af&&a.af>ddc?'finish '+fD(a.af):'start '+fD(a.as)} is after its own data date ${fD(ddc)}.`});
     if(a.site&&a.s!=='N'&&a.pr.length&&(a.s==='A'||newFin||(a.af&&a.af>=recent))){const bad=a.pr.map(x=>cur.by[x]).filter(p=>p&&p.s!=='C'&&(p.s==='N'||a.pc-p.pc>=40)).sort((x,y)=>x.pc-y.pc);
       if(bad.length){const p0=bad[0],was=`its predecessor ${p0.i} (${String(p0.n).slice(0,60)}) is ${p0.s==='N'?'not started':'only at '+p0.pc+'%'}${bad.length>1?`, and ${bad.length-1} more`:''}`;
-        rs.push(a.s==='A'?{c:'odd',w:p0.s==='N'?38:28,t:`In progress at ${a.pc}% while ${was}. Check which one is right.`}:{c:'odd',w:p0.s==='N'?46:38,t:`Reported finished ${fD(a.af)} while ${was}. Check which one is right.`})}}
-    if(a.su)rs.push({c:'odd',w:40+tb,t:`Suspended since ${fD(a.su)} and not resumed.`});
+        rs.push(a.s==='A'?{c:'odd',k:'seq',w:p0.s==='N'?38:28,t:`ASC has it in progress at ${a.pc}% while ${was}. One of the two is wrong.`}:{c:'odd',k:'seq',w:p0.s==='N'?46:38,t:`ASC reports it finished on ${fD(a.af)} while ${was}. One of the two is wrong.`})}}
+    if(a.su)rs.push({c:'odd',k:'susp',w:40+tb,t:`Suspended in ASC’s file since ${fD(a.su)} and not resumed.`});
     if(!rs.length)continue;
-    const st={key:'A:'+a.i,id:a.i,act:a,pa,items,keys:a.k,rs,tm,site:a.site,tier:T};stops.push(st);for(const it of items)(byItem[it.r]=byItem[it.r]||[]).push(st)}
-  // 6 disappeared
-  let gone=0;if(prev)for(const pa of prev.acts){if(cur.by[pa.i])continue;gone++;if(pa.s==='C')continue;
-    const gs=siteOf(pa);stops.push({key:'G:'+pa.i,id:pa.i,act:null,pa,items:gs&&pa.k.length?itemsOf(pa.k,pa.n):[],keys:pa.k,site:gs,tier:0,rs:[{c:'gone',w:pa.dp?66:pa.cr?58:pa.s==='A'?40:26,t:`In the last issue${pa.dp?' on the longest path':pa.cr?' as critical':''} (${pa.pc}%, finish ${fD(pa.ff)}) but not in this one.`}]})}
-  // 3 open from the last walk: notes on late items and next-trade promises not checked since
-  for(const it of ALL()){const h=hist(it);let fw=null;for(const w of Object.keys(h).sort()){const e=h[w];if(!e)continue;const k=CALC.get(it.r)||{};if(e.nx||(e.c&&(k.esc==='ESCALATE'||k.st==='Behind')))fw=w}
-    if(!fw)continue;const later=Object.keys(h).some(w=>w>fw&&h[w]&&(h[w].p!=null||h[w].c));if(later)continue;const e=h[fw],rs=[];
-    if(e.nx){const due=e.nx.d&&e.nx.d<=nwI;rs.push({c:'open',w:due?66:50,t:`Promised on ${fD(fw)}: ${e.nx.t||'next trade'} can start ${e.nx.d?'by '+fD(e.nx.d):'soon'}${e.nx.o?' (owner '+e.nx.o+')':''}${e.nx.c?'. Constraint: '+e.nx.c:''}. Check it happened.`})}
-    if(e.c)rs.push({c:'open',w:48,t:`Finding on ${fD(fw)}: "${String(e.c).slice(0,140)}"${e.aid?` (activity ${e.aid})`:''}. Check the agreed action.`});
-    const host=(byItem[it.r]||[]).sort((x,y)=>score(y.rs)-score(x.rs))[0];
-    if(host)host.rs.push(...rs);else{const lost=e.aid&&!cur.by[e.aid];stops.push({key:'I:'+it.r,id:e.aid||'',act:e.aid?cur.by[e.aid]||null:null,pa:prev&&e.aid?prev.by[e.aid]||null:null,items:[it],keys:D4.keysOf(it),site:true,tier:0,
-      rs:rs.map(r=>lost?{...r,t:r.t+` Activity ${e.aid} is not in this programme.`}:r)})}}
+    stops.push({key:'A:'+a.i,id:a.i,act:a,pa,items:a.it||[],keys:a.k,rs,site:a.site,tier:T})}
+  let gone=0;if(prev)for(const pa of prev.acts){if(cur.by[pa.i])continue;gone++;if(pa.s==='C')continue;const gs=siteOf(pa);
+    stops.push({key:'G:'+pa.i,id:pa.i,act:null,pa,items:gs&&pa.k.length?itemsOf(pa.k,pa.n):[],keys:pa.k,site:gs,tier:0,rs:[{c:'gone',k:'gone',w:pa.dp?66:pa.cr?58:pa.s==='A'?40:26,t:`In ASC’s last issue (${pa.pc}%, finish ${fD(pa.ff)}) but not in this one.`}]})}
   for(const s of stops){s.rs.sort((a,b)=>b.w-a.w);s.score=score(s.rs);s.pr=prOf(s.score);s.top=CATS[s.rs[0].c];s.crit=s.rs.some(r=>r.nx);
     if(s.site){const P=placeOf(s);s.b=P[0];s.lv=P[1];s.pl=P[0]+'|'+P[1];s.plab=P[0]==='Not matched'?P[1]:P[0]+' · '+lvLab(P[1])}else{s.b='Off site';s.lv='';s.pl='';s.plab='Off site'}}
   stops.sort((a,b)=>b.score-a.score||(a.id<b.id?-1:a.id>b.id?1:0));
-  const m=cur.meta||{};
-  PL.sum={n:cur.acts.length,site:nSite,loc:nLoc,matched,crit,hasDP,nDP,neg:nNeg,minTF,added,gone,fin,reopen,pushed,dd:ddc,pdd:ddp,nw:nwI,prevN:prev?prev.acts.length:0,proj:m.proj,prevProj:prev?prev.meta.proj:'',
-    projects:m.projects||1,end:m.fin||'',late:m.fin&&m.pfin?dd(m.fin,m.pfin):null};
+  PL.rows=rollup(cur,prev,stops,{wk,ddc,ddp,nwI});
+  const m=cur.meta||{},rw=PL.rows,cf=k=>rw.filter(r=>r.conf===k).length;
+  PL.sum={n:cur.acts.length,site:nSite,loc:nLoc,hasDP,nDP,neg:nNeg,minTF,added,gone,fin,reopen,pushed,dd:ddc,pdd:ddp,nw:nwI,prevN:prev?prev.acts.length:0,proj:m.proj,prevProj:prev?prev.meta.proj:'',
+    projects:m.projects||1,end:m.fin||'',late:m.fin&&m.pfin?dd(m.fin,m.pfin):null,items:ALL().length,linked:PL.linked||0,todo:cf('todo'),ok:cf('ok'),no:cf('no'),behind:rw.filter(r=>r.rs.some(x=>x.c==='base')).length,bcrit:rw.filter(r=>r.bcrit).length};
   return stops}
 
-/* ---- view: findings are grouped into places. One place is one stop on the walk. ---- */
+/* ---- step 2: put ASC's claims against the walk items. The walk items come from the approved baseline, so they are the yardstick. ---- */
+function rollup(cur,prev,stops,x){const{wk,ddc,ddp,nwI}=x,ag=new Map(),get=it=>{let g=ag.get(it.r);if(!g)ag.set(it.r,g={n:0,w:0,sw:0,pw:0,psw:0,nA:0,nC:0,fin:null,pfin:null,lp:0,acts:[],finds:[]});return g};
+  // each ASC activity is weighed by its planned length, so a one-day task does not count like a two-month one
+  for(const a of cur.acts){const its=a.it;if(!its||!its.length)continue;const wt=Math.max(1,a.ps&&a.pf?(dd(a.pf,a.ps)||0)+1:1),pa=prev?prev.by[a.i]:null;
+    for(const it of its){const g=get(it);g.n++;g.w+=wt;g.sw+=wt*a.pc;if(pa){g.pw+=wt;g.psw+=wt*pa.pc;if(pa.s!=='C'&&pa.ff&&(!g.pfin||pa.ff>g.pfin))g.pfin=pa.ff}
+      if(a.s==='A')g.nA++;else if(a.s==='C')g.nC++;if(a.s!=='C'&&a.ff&&(!g.fin||a.ff>g.fin))g.fin=a.ff;if(a.dp&&a.s!=='C')g.lp++;g.acts.push(a)}}
+  for(const s of stops)if(s.site&&s.items.length)for(const it of s.items)get(it).finds.push(s);
+  PL.linked=ag.size;const rows=[],N=n=>`${n} ASC activit${n>1?'ies':'y'}`,ref=ddp?fD(ddp):'the week before the data date';
+  const TXT={fin:n=>`${N(n)} here reported finished since ${ref}. Confirm on site and ask for the inspection reference.`,
+    reopen:(n,e)=>`${N(n)} here ${n>1?'were':'was'} reported finished in ASC’s last issue and ${n>1?'are':'is'} open again (${e.id}${n>1?` and ${n-1} more`:''}). Ask what was actually done.`,
+    misfin:n=>`${N(n)} here did not finish when ASC’s last issue said ${n>1?'they':'it'} would.`,misstart:n=>`${N(n)} here did not start when ASC’s last issue said ${n>1?'they':'it'} would.`,
+    due:n=>`ASC says ${n} activit${n>1?'ies':'y'} here finish${n>1?'':'es'} by ${fD(nwI)}. Check ${n>1?'they are':'it is'} really that close.`,pushed:n=>`ASC pushed ${n} activit${n>1?'ies':'y'} here back 7 days or more since its last issue.`,
+    jump:n=>`${N(n)} here jumped 25 points or more in one issue. Recount on site.`,down:n=>`${N(n)} here went backwards in % since the last issue. Ask why.`,
+    stall:n=>`${N(n)} here that ASC calls critical show${n>1?'':'s'} no progress since its last issue. Check if work has stopped.`,future:n=>`${N(n)} here ${n>1?'have':'has'} an actual date after ASC’s own data date.`,
+    seq:n=>`${N(n)} here reported in progress or finished while the activity before ${n>1?'them':'it'} is still open. One of the two is wrong.`,susp:n=>`${N(n)} here suspended and not resumed.`,
+    crit:(n,e,g)=>`ASC’s own update shows ${n} activit${n>1?'ies':'y'} here as critical${g.lp?`, ${g.lp} on its longest path`:''}.`,gone:n=>`${N(n)} of ASC’s last issue ${n>1?'are':'is'} no longer in its programme.`};
+  for(const it of ALL()){const g=ag.get(it.r)||null,k=CALC.get(it.r)||{},L=latest(it,wk),h=hist(it),rs=[];
+    const Lw=L?((WALKS[L.w]&&WALKS[L.w].date)||L.w):null,since=!!(L&&!L.rec&&Lw>=ddc),cl=g&&g.w?g.sw/g.w:null,pcl=g&&g.pw?g.psw/g.pw:null,started=g?g.nA+g.nC:0,open=!!k.st&&k.st!=='Done',late=k.late||0,bf=it.bf?fD(it.bf):'';
+    // open from the last walk: notes on late items and next-trade promises not checked since
+    let fw=null;for(const w of Object.keys(h).sort()){const e=h[w];if(!e)continue;if(e.nx||(e.c&&(k.esc==='ESCALATE'||k.st==='Behind')))fw=w}
+    if(fw&&!Object.keys(h).some(w=>w>fw&&h[w]&&(h[w].p!=null||h[w].c))){const e=h[fw];
+      if(e.nx){const due=e.nx.d&&e.nx.d<=nwI;rs.push({c:'open',w:due?66:50,t:`Promised on ${fD(fw)}: ${e.nx.t||'next trade'} can start ${e.nx.d?'by '+fD(e.nx.d):'soon'}${e.nx.o?' (owner '+e.nx.o+')':''}${e.nx.c?'. Constraint: '+e.nx.c:''}. Check it happened.`})}
+      if(e.c)rs.push({c:'open',w:48,t:`Finding on ${fD(fw)}: "${String(e.c).slice(0,140)}"${e.aid?` (activity ${e.aid}${cur.by[e.aid]?'':', no longer in ASC’s programme'})`:''}. Check the agreed action.`})}
+    // ASC's claim against what the team saw
+    if(g&&cl!=null&&started){
+      if(L&&!L.rec){const d=cl-L.p;
+        if(d>=20)rs.push({c:'claim',w:70+Math.min(20,d/3)+(cl>=99.5?6:0),t:`ASC claims ${R(cl)}% here (data date ${fD(ddc)}). The team recorded ${R(L.p)}% on ${fD(Lw)}${since?', after ASC’s update. The claim is not confirmed.':'. Walk it to confirm.'}`});
+        else if(d<=-20)rs.push({c:'claim',w:22,t:`ASC reports only ${R(cl)}% but the team recorded ${R(L.p)}% on ${fD(Lw)}. ASC’s programme may not be updated here.`});
+        else{const hi=g.acts.filter(a=>a.s!=='N'&&a.pc-L.p>=40).sort((a,b)=>b.pc-a.pc);if(hi.length)rs.push({c:'claim',w:44+Math.min(10,hi.length),t:`${N(hi.length)} here ${hi.length>1?'are':'is'} reported far above what the team saw (${R(L.p)}% on ${fD(Lw)}): ${hi[0].i} at ${hi[0].pc}%${hi.length>1?` and ${hi.length-1} more`:''}.`})}}
+      else if(L&&L.rec&&cl-L.p>=40)rs.push({c:'claim',w:38,t:`ASC claims ${R(cl)}% here. The record of ${fD(Lw)} showed ${R(L.p)}% and the team has not walked it since. Walk it to confirm.`});
+      else if(!L&&cl>=40)rs.push({c:'claim',w:36,t:`ASC claims ${R(cl)}% here and the team has never walked it. Walk it to confirm.`})}
+    // against the approved baseline: it does not move, whatever ASC's file says
+    if(g||k.esc==='ESCALATE'){
+      if(open&&it.cp&&late>0)rs.push({c:'base',w:80+Math.min(12,late/14),t:`On the critical path of the approved baseline and ${late} days past its baseline finish${bf?' ('+bf+')':''}.`});
+      else if(open&&late>7)rs.push({c:'base',w:40+Math.min(14,late/14),t:`${late} days past its baseline finish${bf?' ('+bf+')':''}.`})}
+    if(g&&cl!=null&&k.p!=null&&k.p-cl>=15)rs.push({c:'base',w:32+Math.min(16,(k.p-cl)/4)+(it.cp?10:0),t:`The baseline says ${R(k.p)}% by this walk. ASC itself reports ${R(cl)}%: ${R(k.p-cl)} points behind the baseline.`});
+    if(g&&g.fin&&it.bf){const d=dd(g.fin,it.bf);if(d>=7)rs.push({c:'base',w:30+Math.min(16,d/14)+(it.cp?10:0),t:`ASC now forecasts the work here to finish ${fD(g.fin)}: ${d} days after the baseline finish ${bf}.`})}
+    // what ASC's own file shows for its activities here
+    if(g){const by={};for(const s of g.finds)for(const r of s.rs){const o=by[r.k]||(by[r.k]={n:0,w:0,e:s,c:r.c});o.n++;if(r.w>o.w){o.w=r.w;o.e=s}}
+      for(const kd in by){const o=by[kd];if(TXT[kd])rs.push({c:o.c,roll:1,w:Math.min(o.w,CAPK[kd]||40)+(kd==='crit'&&g.lp?10:0)+Math.min(4,o.n-1),t:TXT[kd](o.n,o.e,g)})}}
+    const conf=cl==null||!started?'':since?(cl-L.p>=20?'no':'ok'):'todo';if(conf==='ok')for(const x of rs)if(x.roll&&x.c!=='gone')x.w=Math.round(x.w*.4);
+    if(!rs.length)continue;rs.sort((a,b)=>b.w-a.w);const sc=rank(rs),b=itemB(it);
+    rows.push({key:'R:'+it.r,it,g,k,L,Lw,since,cl,pcl,rs,score:sc,pr:prOf(sc),top:CATS[rs[0].c],bcrit:!!(it.cp&&open&&late>0),conf,
+      b,lv:it.l,pl:b+'|'+it.l,plab:b+' · '+lvLab(it.l),keys:D4.keysOf(it),nx:!!(g&&g.finds.some(s=>s.crit))||!!it.cp})}
+  return rows.sort((a,b)=>b.score-a.score)}
+
+/* ---- view: one stop is one place. In it, the walk items of the baseline register, each with the baseline, ASC's claim and the walk side by side. ---- */
 const bOrd=b=>{const i=BUILD.indexOf(b);return i<0?90:i},lOrd=l=>{const i=LORD.indexOf(l);return i<0?90:i};
+function hitRow(r){const o=PL.o;if(o.cat!=='all'&&!r.rs.some(x=>x.c===o.cat))return false;
+  if(o.q){const q=o.q.toLowerCase(),it=r.it;if(!((it.w||'')+' '+(it.e||'')+' '+(it.loc||'')+' '+r.plab+' '+(r.g?r.g.finds.map(s=>s.id).join(' '):'')).toLowerCase().includes(q))return false}return true}
 function hit(s){const o=PL.o;if(o.cat!=='all'&&!s.rs.some(r=>r.c===o.cat))return false;
-  if(o.q){const q=o.q.toLowerCase(),a=s.act||s.pa||{};if(!(s.id+' '+(a.n||'')+' '+s.plab+' '+(a.w||[]).join(' ')+' '+s.items.map(i=>i.w).join(' ')).toLowerCase().includes(q))return false}return true}
-const byRank=(a,b)=>(a.tier===1?0:1)-(b.tier===1?0:1)||b.score-a.score;
-function group(list){const m=new Map();for(const s of list){let g=m.get(s.pl);if(!g)m.set(s.pl,g={id:s.pl,b:s.b,l:s.lv,label:s.plab,finds:[]});g.finds.push(s)}
-  const out=[...m.values()];for(const g of out){g.pr=g.finds[0].pr;g.tier=g.finds.some(s=>s.tier===1)?1:g.finds.some(s=>s.tier===2)?2:0;g.crit=g.finds.some(s=>s.crit);
-    g.score=Math.round(g.finds.slice(0,6).reduce((t,s,i)=>t+s.score/Math.pow(2,i),0))}
+  if(o.q){const q=o.q.toLowerCase(),a=s.act||s.pa||{};if(!(s.id+' '+(a.n||'')+' '+s.plab+' '+(a.w||[]).join(' ')).toLowerCase().includes(q))return false}return true}
+const byRank=(a,b)=>a.pr-b.pr||(b.bcrit?1:0)-(a.bcrit?1:0)||b.score-a.score;
+function group(rows,loose){const m=new Map(),get=(id,b,l,label)=>{let g=m.get(id);if(!g)m.set(id,g={id,b,l,label,rows:[],loose:[]});return g};
+  for(const r of rows)get(r.pl,r.b,r.lv,r.plab).rows.push(r);for(const s of loose)get(s.pl,s.b,s.lv,s.plab).loose.push(s);
+  const out=[...m.values()];for(const g of out){const t=g.rows[0],tl=g.loose[0];g.pr=Math.min(t?t.pr:3,tl?tl.pr:3);g.bcrit=g.rows.some(r=>r.bcrit);
+    g.score=Math.round(g.rows.slice(0,6).reduce((x,r,i)=>x+r.score/Math.pow(2,i),0)+(tl?tl.score*(g.rows.length?.25:.6):0))}
   return out.sort(byRank)}
-// the quick walk: the longest path first (one stop per building, its levels together), then the worst place in every building, then the next worst, never more than a third from one building
-function pickQuick(places){const out=[],per={},used=new Set(),cap=Math.max(2,Math.ceil(QUICK/3)),lp={};
-  for(const g of places)if(g.tier===1){const m=lp[g.b]||(lp[g.b]={id:'LP|'+g.b,b:g.b,l:g.l,ls:[],finds:[],lp:1});m.ls.push(g.l);m.finds.push(...g.finds);used.add(g)}
-  for(const m of Object.values(lp)){m.finds.sort((a,b)=>(a.tier===1?0:1)-(b.tier===1?0:1)||b.score-a.score);m.ls.sort((a,b)=>lOrd(a)-lOrd(b));
-    m.label=`${m.b} · longest path: ${m.ls.map(lvLab).join(', ')}`;m.pr=1;m.tier=1;m.crit=true;m.score=1e4+m.finds[0].score;m.show=Math.max(QF,Math.min(8,m.finds.filter(s=>s.tier===1).length));out.push(m);per[m.b]=1}
-  const rest=places.filter(g=>!used.has(g));
-  for(const g of rest)if(!per[g.b]&&g.b!=='Not matched'){per[g.b]=1;out.push(g)}
-  for(const g of rest){if(out.length>=QUICK)break;if(out.includes(g)||(per[g.b]||0)>=cap)continue;per[g.b]=(per[g.b]||0)+1;out.push(g)}
-  for(const g of rest){if(out.length>=QUICK)break;if(!out.includes(g))out.push(g)}
+// the quick walk: the worst place in every building first, then the next worst, never more than a third from one building
+function pickQuick(places){const out=[],per={},cap=Math.max(2,Math.ceil(QUICK/3));
+  for(const g of places)if(!per[g.b]&&g.b!=='Not matched'){per[g.b]=1;out.push(g)}
+  for(const g of places){if(out.length>=QUICK)break;if(out.includes(g)||(per[g.b]||0)>=cap)continue;per[g.b]=(per[g.b]||0)+1;out.push(g)}
+  for(const g of places){if(out.length>=QUICK)break;if(!out.includes(g))out.push(g)}
   return out.slice(0,QUICK).sort(byRank)}
-function view(){const o=PL.o,fs=PL.stops.filter(hit),site=fs.filter(s=>s.site&&(o.b==='All'||s.b===o.b)),off=o.b==='All'||o.b==='Off site'?fs.filter(s=>!s.site):[];
-  const all=group(site),quick=o.mode==='quick';let places=quick?pickQuick(all):all;
+function view(){const o=PL.o,inB=x=>o.b==='All'||x.b===o.b,rows=PL.rows.filter(r=>inB(r)&&hitRow(r)),fs=PL.stops.filter(hit),loose=fs.filter(s=>s.site&&!s.items.length&&inB(s)),off=o.b==='All'||o.b==='Off site'?fs.filter(s=>!s.site):[];
+  const all=o.b==='Off site'?[]:group(rows,loose),quick=o.mode==='quick';let places=quick?pickQuick(all):all;
   if(o.sort==='route')places=places.slice().sort((a,b)=>bOrd(a.b)-bOrd(b.b)||lOrd(a.l)-lOrd(b.l)||b.score-a.score);
-  return{places,off,quick,nAll:all.length,nFind:site.length}}
-const shownIn=(g,quick)=>PL.open[g.id]?g.finds:g.finds.slice(0,g.show||(quick?QF:8));
-function publish(v){v=v||(PL.sum?view():{places:[]});const by={};for(const g of v.places)for(const s of g.finds)for(const k of s.keys){const w=by[k]||(by[k]={pr:3,stops:[]});w.pr=Math.min(w.pr,s.pr);w.stops.push(s)}
-  const cm=(PL.list||[]).find(x=>x.id===PL.cur);window.PLAN={byKey:by,n:v.places.length,issue:cm?`${cm.name}, data date ${fD(cm.dd)}`:''};try{D4.draw()}catch(e){}}
-const locTxt=s=>s.items.length?s.items.slice(0,2).map(i=>`${i.b} · ${i.l} · ${i.w}`).join('; ')+(s.items.length>2?` (+${s.items.length-2} more)`:''):s.keys.length?s.keys.slice(0,2).map(keyLabel).join('; ')+(s.keys.length>2?` (+${s.keys.length-2})`:''):s.site?'Site work, not placed on the model':'Off site: raise at the meeting';
+  return{places,off,quick,nAll:all.length,nRows:rows.length,nLoose:loose.length}}
+const shownIn=(g,quick)=>PL.open[g.id]?g.rows:g.rows.slice(0,quick?QF:8);
+function publish(v){v=v||(PL.sum?view():{places:[]});const by={},add=(k,pr,o)=>{const w=by[k]||(by[k]={pr:3,stops:[]});w.pr=Math.min(w.pr,pr);w.stops.push(o)};
+  for(const g of v.places){for(const r of g.rows)for(const k of r.keys)add(k,r.pr,{key:r.key,id:String(r.it.w||'').slice(0,44),pr:r.pr,top:r.top});for(const s of g.loose)for(const k of s.keys)add(k,s.pr,s)}
+  const cm=(PL.list||[]).find(x=>x.id===PL.cur);window.PLAN={byKey:by,n:v.places.length,issue:cm?`ASC’s update, data date ${fD(cm.dd)}`:''};try{D4.draw()}catch(e){}}
+const locTxt=s=>s.items.length?s.items.slice(0,2).map(i=>`${i.b} · ${i.l} · ${i.w}`).join('; ')+(s.items.length>2?` (+${s.items.length-2} more)`:''):s.keys.length?s.keys.slice(0,2).map(keyLabel).join('; ')+(s.keys.length>2?` (+${s.keys.length-2})`:''):s.site?'Site work with no walk item':'Off site: raise at the meeting';
 const PIN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const CONF={todo:['To confirm','todo'],ok:['Confirmed on the walk','ok'],no:['Not confirmed','no']};
+// the three numbers that decide everything: what the approved baseline says, what ASC claims, what the team saw
+function three(r){const k=r.k,it=r.it,g=r.g,L=r.L;
+  return`<div class="pl3"><span class="b3"><i>Approved baseline</i><b>${k.p==null?'Not due':R(k.p)+'%'}</b><em>${it.bf?'finish '+fD(it.bf):'by this walk'}${k.late?` · ${k.late} d late`:''}</em></span>
+  <span class="a3"><i>ASC claims</i><b>${r.cl==null?'Nothing':R(r.cl)+'%'}</b><em>${g?`${g.n} activit${g.n>1?'ies':'y'}${g.fin?' · finish '+fD(g.fin):' · all reported finished'}`:'no activity in ASC’s file'}</em></span>
+  <span class="w3"><i>Walk</i><b>${L?R(L.p)+'%':'Not walked'}</b><em>${L?fD(r.Lw)+(L.rec?' record':''):'no entry yet'}</em></span></div>`}
+// one ASC activity: used under a walk item, for site activities with no walk item, and for the off-site list
 function fcard(s){const a=s.act||s.pa||{};
-  return`<li class="plf"><div class="plfh"><span class="pp p${s.pr}">P${s.pr}</span>${s.id?`<b class="aid">${esc(s.id)}</b>`:'<b class="aid">Walk item</b>'}<span class="an">${esc(a.n||(s.items[0]||{}).w||'')}</span>${s.tier===1?'<span class="crt">Longest path</span>':s.tier===2?'<span class="crt c2">Critical</span>':''}${s.act&&s.act.how==='name'&&s.keys.length?'<span class="src">(placed by name)</span>':''}</div>
+  return`<li class="plf"><div class="plfh"><span class="pp p${s.pr}">P${s.pr}</span>${s.id?`<b class="aid">${esc(s.id)}</b>`:''}<span class="an">${esc(a.n||'')}</span>${s.tier===1?'<span class="crt c2">ASC longest path</span>':''}</div>
   ${s.site?'':`<p class="src plw">${esc((a.w||[]).slice(0,3).join(' > '))}</p>`}
   <ul class="plr">${s.rs.map(r=>`<li><span class="tg t-${r.c}">${CATS[r.c]}</span>${esc(r.t)}</li>`).join('')}</ul>
-  <div class="tools"><button class="btn${s.site?' pur':''}" type="button" data-plc="${esc(s.key)}">${s.site?'Compare and fill':'Compare'}</button>${s.items[0]?`<button class="btn" type="button" data-plw="${esc(s.items[0].r)}">Walk it</button>`:''}${s.keys[0]?`<button class="btn" type="button" data-pl4="${esc(s.key)}">See in 4D</button>`:''}</div></li>`}
-function pcard(g,i,quick){const list=shownIn(g,quick),n=g.finds.length,cc={};for(const s of g.finds)for(const c of new Set(s.rs.map(r=>r.c)))cc[c]=(cc[c]||0)+1;
-  return`<article class="plc p${g.pr}"><div class="plt"><span class="pp p${g.pr}">P${g.pr}</span><b class="aid">Stop ${i+1}</b><span class="an">${esc(g.label)}</span>${g.tier===1?'<span class="crt">Longest path</span>':''}</div>
-  <div class="ploc">${PIN}<span>${n} to check here: ${Object.keys(CATS).filter(c=>cc[c]).map(c=>`${cc[c]} ${CATS[c].toLowerCase()}`).join(' · ')}</span></div>
-  <ul class="plfs">${list.map(fcard).join('')}</ul>
-  ${n>list.length?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show all ${n} here</button>`:PL.open[g.id]&&n>(g.show||(quick?QF:8))?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show fewer</button>`:''}</article>`}
+  <div class="tools"><button class="btn" type="button" data-plc="${esc(s.key)}">ASC earlier and now</button>${s.keys[0]?`<button class="btn" type="button" data-pl4="${esc(s.key)}">See in 4D</button>`:''}</div></li>`}
+function icard(r){const it=r.it,cf=CONF[r.conf],n=r.g?r.g.finds.length:0,open=PL.acts[r.key];
+  return`<li class="plf it"><div class="plfh"><span class="pp p${r.pr}">P${r.pr}</span><span class="an">${esc(it.w)}</span>${it.e||it.loc?`<span class="src">${esc([it.e,it.loc].filter(Boolean).join(' · '))}</span>`:''}${r.bcrit?'<span class="crt">Baseline critical path</span>':''}${cf?`<span class="cf ${cf[1]}">${cf[0]}</span>`:''}</div>
+  ${three(r)}
+  <ul class="plr">${r.rs.slice(0,4).map(x=>`<li><span class="tg t-${x.c}">${CATS[x.c]}</span>${esc(x.t)}</li>`).join('')}${r.rs.length>4?`<li class="src">And ${r.rs.length-4} more in Compare.</li>`:''}</ul>
+  <div class="tools"><button class="btn pur" type="button" data-plw="${esc(it.r)}">Walk it</button><button class="btn" type="button" data-plc="${esc(r.key)}">Compare</button>${r.keys[0]?`<button class="btn" type="button" data-pl4="${esc(r.key)}">See in 4D</button>`:''}${n?`<button class="btn" type="button" data-pla="${esc(r.key)}">${open?'Hide':'Show'} ASC’s ${n} flagged activit${n>1?'ies':'y'}</button>`:''}</div>
+  ${open&&n?`<ul class="plfs sub">${r.g.finds.slice(0,25).map(fcard).join('')}</ul>${n>25?`<p class="src">The 25 that matter most of ${n}. Compare shows the full list.</p>`:''}`:''}</li>`}
+function pcard(g,i,quick){const list=shownIn(g,quick),n=g.rows.length,m=g.loose.length,lo=PL.loose[g.id],lim=quick?QF:8;
+  return`<article class="plc p${g.pr}"><div class="plt"><span class="pp p${g.pr}">P${g.pr}</span><b class="aid">Stop ${i+1}</b><span class="an">${esc(g.label)}</span>${g.bcrit?'<span class="crt">Baseline critical path</span>':''}</div>
+  <div class="ploc">${PIN}<span>${n?`${n} walk item${n>1?'s':''} to check`:'No walk item here'}${m?` · ${m} ASC activit${m>1?'ies':'y'} with no walk item`:''}</span></div>
+  ${n?`<ul class="plfs">${list.map(icard).join('')}</ul>`:''}
+  ${n>list.length?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show all ${n} walk items here</button>`:PL.open[g.id]&&n>lim?`<button class="btn" type="button" data-plo="${esc(g.id)}">Show fewer</button>`:''}
+  ${m?`<button class="btn" type="button" data-pll="${esc(g.id)}">${lo?'Hide':'Show'} ${m} ASC activit${m>1?'ies':'y'} with no walk item</button>${lo?`<ul class="plfs sub">${g.loose.slice(0,30).map(fcard).join('')}</ul>${m>30?`<p class="src">The 30 that matter most of ${m}. The Excel list has them all.</p>`:''}`:''}`:''}</article>`}
 function offBox(v){if(!v.off.length)return'';const lim=v.quick?10:PL.offN,l=v.off.slice(0,lim);
-  return`<div class="box ploff"><div class="hd"><h2>Off site: raise at the meeting (${v.off.length})</h2><span class="src">Engineering, procurement, approvals and milestones. They cannot be walked, but they hold up the site. Worst first.</span></div>
+  return`<div class="box ploff"><div class="hd"><h2>Off site: raise at the meeting (${v.off.length})</h2><span class="src">Engineering, procurement, approvals and milestones in ASC’s file. They cannot be walked, but they hold up the site. Worst first.</span></div>
   <ul class="plfs">${l.map(fcard).join('')}</ul>${v.off.length>l.length?(v.quick?`<p class="src">Showing the top ${l.length}. Switch to Deep walk for all ${v.off.length}.</p>`:`<button class="btn" type="button" id="ploffm">Show ${Math.min(50,v.off.length-l.length)} more</button>`):''}</div>`}
 let busyT=0;
 function busy(m){PL.busy=m;render()}
 function busyP(m){PL.busy=m;const now=Date.now();if(now-busyT<200)return;busyT=now;const e=$('#v-plan .plbusy');if(e)e.textContent=m;else render()}
 function render(){const v=$('#v-plan');if(!v)return;if(!PL.list&&!PL.busy){PL.busy='Loading…';loadList().then(refresh).catch(e=>{PL.busy='';PL.err=e.message;render()})}
   const L=PL.list||[],opt=sel=>L.map(x=>`<option value="${esc(x.id)}" ${x.id===sel?'selected':''}>${esc(fD(x.dd))} · ${esc(x.name)}</option>`).join('');
-  const S=PL.sum,o=PL.o,all=PL.stops,cnt=c=>all.filter(s=>s.rs.some(r=>r.c===c)).length,V=S?view():null,num=x=>Number(x||0).toLocaleString('en-GB');
-  const bl=['All',...BUILD.filter(b=>b!=='Tower 2'),'Not matched','Off site'],bn=b=>b==='All'?all.length:all.filter(s=>s.b===b).length;
-  const warn=[];if(S){if(!S.site)warn.push('No site activities were found in this file. Check it is the full programme, not only the engineering or procurement part.');
-    else if(S.loc/S.site<.5)warn.push(`Only ${num(S.loc)} of ${num(S.site)} site activities could be placed on the building model. The rest are still on the walk, grouped by their WBS.`);
-    if(S.prevN&&Math.abs(S.n-S.prevN)/S.prevN>.2)warn.push(`Activity count changed from ${num(S.prevN)} to ${num(S.n)}. Make sure both files are complete exports of the same project.`);
+  const S=PL.sum,o=PL.o,V=S?view():null,num=x=>Number(x||0).toLocaleString('en-GB'),lone=PL.stops.filter(s=>!s.site||!s.items.length);
+  const cnt=c=>PL.rows.filter(r=>r.rs.some(x=>x.c===c)).length+lone.filter(s=>s.rs.some(x=>x.c===c)).length;
+  const bl=['All',...BUILD.filter(b=>b!=='Tower 2'),'Not matched','Off site'],bn=b=>b==='All'?PL.rows.length+lone.length:PL.rows.filter(r=>r.b===b).length+lone.filter(s=>s.b===b).length;
+  const warn=[];if(S){if(!S.site)warn.push('No site activities were found in ASC’s file. Check it is the full programme, not only the engineering or procurement part.');
+    else if(S.items&&S.linked/S.items<.4)warn.push(`Only ${num(S.linked)} of ${num(S.items)} walk items could be linked to activities in ASC’s file. ASC’s other site activities are listed under each place as "no walk item".`);
+    if(S.prevN&&Math.abs(S.n-S.prevN)/S.prevN>.2)warn.push(`ASC’s activity count changed from ${num(S.prevN)} to ${num(S.n)}. Make sure both files are complete exports of the same project.`);
     if(S.prevProj&&S.proj&&S.prevProj!==S.proj)warn.push(`Different project codes: ${S.prevProj} and ${S.proj}.`);
     if(S.projects>1)warn.push(`This XER holds ${S.projects} projects. The one with the most activities was used${S.proj?' ('+S.proj+')':''}.`)}
-  v.innerHTML=`<div class="box plhead"><div class="hd"><h2>Walk planner</h2><span class="src">After each Wednesday walk, upload ASC's updated programme. The planner ranks what the team should verify next Wednesday.</span></div>
-   <div class="tools"><label class="btn pur" for="plfile"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg> Upload programme (P6 XER, Excel or zip)</label><input type="file" id="plfile" accept=".xer,.xlsx,.xls,.csv,.zip" multiple hidden>
-   ${L.length?`<label class="plsel">This issue <select id="plcur">${opt(PL.cur)}</select></label><label class="plsel">Compared with <select id="plprev"><option value="">The walk only</option>${opt(PL.prev)}</select></label>${S?'<button class="btn" type="button" id="plre">Recheck</button>':''}`:''}</div>
+  v.innerHTML=`<div class="box plhead"><div class="hd"><h2>Walk planner</h2><span class="src">ASC’s weekly programme is a claim, not the record. Here it is checked against the approved baseline already in this app and against what the team sees on the walk. Nothing in ASC’s file is taken as right until the walk confirms it.</span></div>
+   <div class="tools"><label class="btn pur" for="plfile"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg> Upload ASC’s update (P6 XER, Excel or zip)</label><input type="file" id="plfile" accept=".xer,.xlsx,.xls,.csv,.zip" multiple hidden>
+   ${L.length?`<label class="plsel">ASC update to check <select id="plcur">${opt(PL.cur)}</select></label><label class="plsel">ASC’s earlier update <select id="plprev"><option value="">None</option>${opt(PL.prev)}</select></label>${S?'<button class="btn" type="button" id="plre">Recheck</button>':''}`:''}</div>
    ${PL.busy?`<p class="src plbusy">${esc(PL.busy)}</p>`:''}${PL.err?`<p class="src" style="color:var(--red);font-weight:600">${esc(PL.err)}</p>`:''}${PL.note?`<p class="src">${esc(PL.note)}</p>`:''}
-   ${S?`<div class="plsum"><span><b>${fD(S.dd)}</b>data date</span><span><b>${num(S.n)}</b>activities</span><span><b>${num(S.site)}</b>site activities, ${S.site?Math.round(S.loc/S.site*100):0}% placed on the model</span>
-    ${S.nDP?`<span><b>${num(S.nDP)}</b>${S.hasDP?'open on the longest path':'open on the critical path'}</span>`:''}${S.minTF!=null?`<span><b>${num(S.neg)}</b>open with no float left${S.minTF<0?', worst '+S.minTF+' d':''}</span>`:''}
-    ${S.prevN?`<span><b>${num(S.fin)}</b>reported finished since ${fD(S.pdd)}</span>${S.reopen?`<span><b style="color:var(--red)">${num(S.reopen)}</b>reopened after a reported finish</span>`:''}<span><b>${num(S.pushed)}</b>pushed 7 days or more</span><span><b>${num(S.added)}</b>new</span><span><b>${num(S.gone)}</b>disappeared</span>`:''}
-    ${S.end?`<span><b>${fD(S.end)}</b>forecast completion${S.late>0?', '+S.late+' d after plan':''}</span>`:''}<span><b>${fD(S.nw)}</b>next walk</span></div>`:''}
+   ${S?`<p class="plyard"><b>Yardstick:</b> the approved baseline in this app (planned %, baseline finish, critical path) and the site walk. <b>Under test:</b> ASC’s update, data date ${fD(S.dd)}.</p>
+   <div class="plsum"><span><b>${num(S.todo)}</b>ASC claims to confirm on the walk</span><span><b style="color:var(--grn)">${num(S.ok)}</b>confirmed on the walk</span><span><b style="color:var(--red)">${num(S.no)}</b>not confirmed</span>
+    <span><b>${num(S.behind)}</b>walk items behind the baseline</span><span><b>${num(S.bcrit)}</b>late on the baseline critical path</span><span><b>${num(S.linked)} of ${num(S.items)}</b>walk items linked to ASC’s activities</span>
+    ${S.prevN?`<span><b>${num(S.fin)}</b>finishes ASC reported since ${fD(S.pdd)}</span>${S.reopen?`<span><b style="color:var(--red)">${num(S.reopen)}</b>finishes ASC took back</span>`:''}<span><b>${num(S.pushed)}</b>activities ASC pushed 7 days or more</span>${S.gone?`<span><b>${num(S.gone)}</b>disappeared from ASC’s file</span>`:''}`:''}
+    ${S.end?`<span><b>${fD(S.end)}</b>ASC’s own finish date${S.late>0?', '+S.late+' d after the baseline':''}</span>`:''}<span><b>${fD(S.nw)}</b>next walk</span></div>`:''}
    ${warn.map(w=>`<p class="plwarn">${esc(w)}</p>`).join('')}
-   ${!L.length&&!PL.busy?`<p class="src">No programme uploaded yet. Ask ASC for the native P6 file (XER) of each update. A zip of XER files works too, and so does an Excel export with Activity ID, Activity Name, Start, Finish, % Complete and Total Float.</p>`:''}</div>
+   ${!L.length&&!PL.busy?`<p class="src">No update from ASC uploaded yet. Ask ASC for the native P6 file (XER) of each weekly update. A zip of XER files works too, and so does an Excel export with Activity ID, Activity Name, Start, Finish, % Complete and Total Float.</p>`:''}</div>
   ${S?`<div class="box plctl"><div class="seg4" role="group"><button type="button" data-plm="quick" aria-pressed="${o.mode==='quick'}">Quick walk (${V.quick?V.places.length:Math.min(QUICK,V.nAll)} stops)</button><button type="button" data-plm="deep" aria-pressed="${o.mode==='deep'}">Deep walk (${num(V.nAll)} stops)</button></div>
-   <p class="src" style="margin:0">${V.quick?`The ${V.places.length} stops that matter most: the longest path first, then the worst place in every building, with the top checks in each.`:`Every place with something to check: ${num(V.nFind)} checks in ${num(V.nAll)} places.`} On critical work, open <b>Compare and fill</b> and record if the next trade can start: the trade, the constraint, who owns it and the promised date.</p>
+   <p class="src" style="margin:0">${V.quick?`The ${V.places.length} stops that matter most: late against the approved baseline and ASC’s biggest unconfirmed claims, at least one in every building.`:`Every place with something to check: ${num(V.nRows)} walk items in ${num(V.nAll)} places.`} Each walk item shows the baseline, ASC’s claim and the walk side by side. Press <b>Walk it</b> and type what you see.</p>
    <div class="sc4">${bl.map(b=>`<button type="button" class="chip" data-plb="${esc(b)}" aria-pressed="${o.b===b}">${esc(b==='Basement'?'Basements':b)} (${num(bn(b))})</button>`).join('')}</div>
    <div class="sc4 zn4"><button type="button" class="chip" data-plk="all" aria-pressed="${o.cat==='all'}">All checks</button>${Object.keys(CATS).map(c=>`<button type="button" class="chip" data-plk="${c}" aria-pressed="${o.cat===c}"><span class="tg t-${c}" style="margin:0"></span>${CATS[c]} (${num(cnt(c))})</button>`).join('')}</div>
    <div class="tools"><div class="seg4" role="group"><button type="button" data-pls="pri" aria-pressed="${o.sort==='pri'}">By priority</button><button type="button" data-pls="route" aria-pressed="${o.sort==='route'}">By route</button></div>
-   <input id="plq" type="search" placeholder="Search ID, activity or location" value="${esc(o.q)}" style="flex:1 1 200px"><button class="btn" type="button" id="pl4all">Walk plan in 4D</button><button class="btn" type="button" id="plxl">Excel walk list</button></div></div>
+   <input id="plq" type="search" placeholder="Search walk item, activity ID or location" value="${esc(o.q)}" style="flex:1 1 200px"><button class="btn" type="button" id="pl4all">Walk plan in 4D</button><button class="btn" type="button" id="plxl">Excel walk list</button></div></div>
   <div class="plist">${V.places.length?V.places.map((g,i)=>pcard(g,i,V.quick)).join(''):o.b==='Off site'?'':'<div class="empty">Nothing to check on site for this filter.</div>'}</div>${offBox(V)}`:''}`;
   publish(V)}
-async function refresh(){PL.busy='';PL.err='';if(!PL.cur){PL.stops=[];PL.sum=null;render();return}
-  try{busy('Comparing the programme with the walk…');await new Promise(r=>setTimeout(r,30));const cur=await getDoc(PL.cur),prev=await getDoc(PL.prev);PL.stops=compute(cur,prev);PL.open={};PL.offN=30;PL.busy=''}
-  catch(e){PL.busy='';PL.stops=[];PL.sum=null;PL.err=e.offline?'No signal. The programme opens when you are back online.':e.message||'Could not load the programme.'}render()}
+function recalc(){const cur=PL.docs[PL.cur],prev=PL.prev?PL.docs[PL.prev]:null;if(!cur||(PL.prev&&!prev))return false;PL.stops=compute(cur,prev);return true}
+async function refresh(){PL.busy='';PL.err='';if(!PL.cur){PL.stops=[];PL.rows=[];PL.sum=null;render();return}
+  try{busy('Checking ASC’s update against the baseline and the walk…');await new Promise(r=>setTimeout(r,30));const cur=await getDoc(PL.cur),prev=await getDoc(PL.prev);PL.stops=compute(cur,prev);PL.open={};PL.acts={};PL.loose={};PL.offN=30;PL.busy=''}
+  catch(e){PL.busy='';PL.stops=[];PL.rows=[];PL.sum=null;PL.err=e.offline?'No signal. The programme opens when you are back online.':e.message||'Could not load the programme.'}render()}
+// the Plan tab is opened: walk entries may have changed since, so the claims are checked again
+function tab(){if(PL.sum&&!PL.busy){try{recalc()}catch(e){}}render()}
 // 4D asks for the plan without the Plan tab having been opened first
 function bg(){if(PL.list||PL.busy)return;PL.busy='Loading…';loadList().then(refresh).catch(e=>{PL.busy='';PL.err=e.message})}
+
+/* ---- compare sheet for a walk item: approved baseline, last walk, ASC's earlier issue, ASC's issue under test ---- */
+function openRow(key){const r=PL.rows.find(x=>x.key===key);if(!r)return;const it=r.it,k=r.k,g=r.g,L=r.L,c=ctx(),cm=(PL.list||[]).find(x=>x.id===PL.cur),pm=(PL.list||[]).find(x=>x.id===PL.prev),prev=PL.prev?PL.docs[PL.prev]:null;PL.cs={items:[it],id:''};
+  const e0=hist(it)[c.wkKey]||{},nx=(()=>{const h=hist(it);for(const w of Object.keys(h).sort().reverse())if(h[w]&&h[w].nx)return{...h[w].nx,w};return null})(),pc=v=>v==null?'':R(v)+'%';
+  const fl=new Map();if(g)for(const s of g.finds)if(s.act)fl.set(s.act.i,s);
+  const acts=g?g.acts.slice().sort((a,b)=>((fl.get(b.i)||{}).score||0)-((fl.get(a.i)||{}).score||0)||(b.s==='A')-(a.s==='A')||b.pc-a.pc).slice(0,40):[],mv=g&&g.pfin&&g.fin?dd(g.fin,g.pfin):0,dp=r.pcl!=null&&r.cl!=null?R(r.cl-r.pcl):0;
+  $('#plsh').innerHTML=`<button class="x" type="button" data-plx aria-label="Close">×</button>
+   <div class="plt"><span class="pp p${r.pr}">P${r.pr}</span><span class="an">${esc(it.w)}</span>${r.bcrit?'<span class="crt">Baseline critical path</span>':''}${CONF[r.conf]?`<span class="cf ${CONF[r.conf][1]}">${CONF[r.conf][0]}</span>`:''}</div>
+   <p class="ploc">${esc(r.plab)}${it.e?' · '+esc(it.e):''}${it.loc?' · '+esc(it.loc):''}</p>
+   <div style="overflow-x:auto"><table class="plt3"><thead><tr><th></th><th style="color:#0b5d63">Approved baseline</th><th style="color:var(--pur)">Last walk${L?' · '+fD(r.Lw):''}</th><th>${pm?'ASC update · '+fD(pm.dd):'ASC earlier update'}</th><th style="color:#c00000">${cm?'ASC update · '+fD(cm.dd):'ASC update'}</th><th>ASC’s change</th></tr></thead>
+   <tbody><tr><td>% complete</td><td><b>${k.p==null?'not due':pc(k.p)}</b></td><td><b>${L?pc(L.p):'not walked'}</b>${L&&L.rec?' <span class="src">record</span>':''}</td><td>${pm?pc(r.pcl):'<span class="src">none chosen</span>'}</td><td><b>${r.cl==null?'<span class="src">no activity</span>':pc(r.cl)}</b></td><td>${dp?`<b class="${dp>0?'up':'dn'}">${dp>0?'+':''}${dp} pts</b>`:''}</td></tr>
+   <tr><td>Finish</td><td><b>${it.bf?fD(it.bf):''}</b></td><td></td><td>${g&&g.pfin?fD(g.pfin):''}</td><td><b>${g?(g.fin?fD(g.fin):'all reported finished'):''}</b></td><td>${mv?`<b class="${mv>0?'dn':'up'}">${mv>0?'+':''}${mv} d</b>`:''}</td></tr>
+   <tr><td>Status</td><td>${[it.cp?'critical path':'',k.late?k.late+' d past baseline finish':''].filter(Boolean).join(', ')}</td><td>${esc(k.st||'')}</td><td></td><td>${g?`${g.nC} finished, ${g.nA} in progress, ${g.n-g.nA-g.nC} not started`:''}</td><td></td></tr></tbody></table></div>
+   <h3>Why it is on the walk</h3><ul class="plr">${r.rs.map(x=>`<li><span class="tg t-${x.c}">${CATS[x.c]}</span>${esc(x.t)}</li>`).join('')}</ul>
+   <h3>What the team should verify</h3><ul class="plv">${[...new Set(r.rs.map(x=>x.c))].map(cc=>`<li>${esc(VERIFY[cc])}</li>`).join('')}</ul>
+   ${g?`<h3>ASC’s activities behind this claim (${g.n})</h3><div style="overflow-x:auto"><table class="plt3"><thead><tr><th>Activity</th><th>${pm?fD(pm.dd):'Earlier'}</th><th>${cm?fD(cm.dd):'Now'}</th><th>ASC finish</th><th>What ASC’s file shows</th></tr></thead><tbody>${acts.map(a=>{const pa=prev?prev.by[a.i]:null,s=fl.get(a.i);
+     return`<tr><td style="white-space:normal;min-width:220px"><b class="aid">${esc(a.i)}</b> ${esc(a.n)}</td><td>${pa?pa.pc+'%':''}</td><td><b>${a.pc}%</b></td><td>${a.s==='C'?'done '+fD(a.af):fD(a.ff)}</td><td style="white-space:normal;min-width:260px">${s?esc(s.rs.slice(0,2).map(x=>x.t).join(' ')):''}</td></tr>`}).join('')}</tbody></table></div>${g.n>acts.length?`<p class="src">The ${acts.length} that matter most of ${g.n}.</p>`:''}`:'<p class="src">No activity in ASC’s file is linked to this walk item.</p>'}
+   <h3>Can the next trade start here?</h3>
+   ${nx?`<p class="src" style="margin:0 0 6px">Last recorded ${fD(nx.w)}: ${esc(nx.t||'')}${nx.c?', constraint '+esc(nx.c):''}${nx.o?', owner '+esc(nx.o):''}${nx.d?', promised '+fD(nx.d):''}.</p>`:''}
+   <form id="plnx" class="plnx"><label>Receiving trade<input name="t" maxlength="80" placeholder="e.g. Blockwork, MEP first fix" value="${esc(e0.nx?e0.nx.t:'')}"></label><label>Outstanding constraint<input name="c" maxlength="160" placeholder="e.g. props still in, no access" value="${esc(e0.nx?e0.nx.c:'')}"></label>
+   <label>Who owns it<input name="o" maxlength="80" placeholder="e.g. ASC structure" value="${esc(e0.nx?e0.nx.o:'')}"></label><label>Promised release date<input name="d" type="date" value="${esc(e0.nx?e0.nx.d:'')}"></label>
+   <div class="tools"><button class="btn pur" type="submit">Save for walk of ${esc(fmt(c.wk))}</button></div></form>
+   <div class="tools" style="margin-top:10px"><button class="btn pur" type="button" data-plw="${esc(it.r)}">Walk it</button>${r.keys[0]?`<button class="btn" type="button" data-pl4="${esc(r.key)}">See in 4D</button>`:''}<button class="btn" type="button" data-plx>Close</button></div>`;
+  $('#plov').classList.add('show');$('#plsh').scrollTop=0}
 
 /* ---- upload: any number of XER, Excel or zip files; each programme inside is read, packed small and saved ---- */
 function pack(r){if(!r.wbs){const ix=new Map();r.wbs=[];for(const a of r.acts){const k=(a.w||[]).join('\u0001');let i=ix.get(k);if(i==null){i=r.wbs.length;ix.set(k,i);r.wbs.push(a.w||[])}a.wi=i}}
@@ -376,20 +456,20 @@ async function upload(files){files=[...(files||[])];if(!files.length)return;if(!
     toast((fresh.length>1?`${fresh.length} programmes saved.`:fresh.length?`Programme saved: ${up.n.toLocaleString('en-GB')} activities, data date ${fD(up.dd)}.`:`Already uploaded (data date ${fD(up.dd)}).`)+showing);await refresh()}
   catch(e){PL.busy='';PL.err=e.offline?'No signal. Upload the programme when you are back online.':e.message||'The file could not be read.';if(done.length){try{await loadList()}catch(x){}}render()}}
 
-/* ---- compare sheet ---- */
-function rowsFor(a){if(!a)return null;return{pc:a.pc+'%',fs:(a.as?'A ':'')+fD(a.fs),ff:(a.af?'A ':'')+fD(a.ff),tf:a.tf==null?'':a.tf+' d',st:{C:'Complete',A:'In progress',N:'Not started'}[a.s],cr:a.dp?'Longest path':a.cr?'Yes':'No'}}
+/* ---- compare sheet for one ASC activity: what its file said before and says now ---- */
+function rowsFor(a){if(!a)return null;return{pc:a.pc+'%',fs:(a.as?'A ':'')+fD(a.fs),ff:(a.af?'A ':'')+fD(a.ff),tf:a.tf==null?'':a.tf+' d',st:{C:'Complete',A:'In progress',N:'Not started'}[a.s],cr:a.dp?'On its longest path':a.cr?'Yes':'No'}}
 function chg(x,y,k){if(!x||!y)return'';if(k==='pc'){const g=parseInt(y.pc)-parseInt(x.pc);return g?`<b class="${g>0?'up':'dn'}">${g>0?'+':''}${g} pts</b>`:''}
   if(k==='ff'||k==='fs'){const a=PL.cs.pa&&PL.cs.pa[k],b=PL.cs.act&&PL.cs.act[k],d=dd(b,a);return d?`<b class="${d>0?'dn':'up'}">${d>0?'+':''}${d} d</b>`:''}
   if(k==='tf'){const a=PL.cs.pa&&PL.cs.pa.tf,b=PL.cs.act&&PL.cs.act.tf;if(a==null||b==null)return'';const d=Math.round((b-a)*10)/10;return d?`<b class="${d<0?'dn':'up'}">${d>0?'+':''}${d} d</b>`:''}
   return x[k]!==y[k]?'<b class="dn">changed</b>':''}
 function openCmp(key){const s=PL.stops.find(x=>x.key===key);if(!s)return;PL.cs=s;const c=ctx(),cm=(PL.list||[]).find(x=>x.id===PL.cur),pm=(PL.list||[]).find(x=>x.id===PL.prev);
   const A=rowsFor(s.act),B=rowsFor(s.pa),tm=s.tm||(s.items.length?team(s.items,c.wkKey):null);
-  const R=[['% complete','pc'],['Start','fs'],['Finish','ff'],['Total float','tf'],['Status','st'],['Critical','cr']];
+  const R=[['% complete','pc'],['Start','fs'],['Finish','ff'],['Total float','tf'],['Status','st'],['ASC says critical','cr']];
   const it0=s.items[0],e0=it0?(hist(it0)[c.wkKey]||{}):{},nx=(()=>{for(const it of s.items){const h=hist(it);for(const w of Object.keys(h).sort().reverse())if(h[w]&&h[w].nx)return{...h[w].nx,w,r:it.r}}return null})();
   $('#plsh').innerHTML=`<button class="x" type="button" data-plx aria-label="Close">×</button>
    <div class="plt"><span class="pp p${s.pr}">P${s.pr}</span><b class="aid">${esc(s.id||'Walk item')}</b><span class="an">${esc((s.act||s.pa||{}).n||(it0||{}).w||'')}</span></div>
    <p class="ploc">${esc(locTxt(s))}</p>
-   <div style="overflow-x:auto"><table class="plt3"><thead><tr><th></th><th style="color:var(--pur)">Last walk${tm?' · '+fD(tm.w):''}</th><th>${pm?'Previous issue · '+fD(pm.dd):'Previous issue'}</th><th style="color:#c00000">${cm?'This issue · '+fD(cm.dd):'This issue'}</th><th>Change</th></tr></thead>
+   <div style="overflow-x:auto"><table class="plt3"><thead><tr><th></th><th style="color:var(--pur)">Last walk${tm?' · '+fD(tm.w):''}</th><th>${pm?'ASC update · '+fD(pm.dd):'ASC earlier update'}</th><th style="color:#c00000">${cm?'ASC update · '+fD(cm.dd):'ASC update'}</th><th>ASC’s change</th></tr></thead>
    <tbody>${R.map(([n,k])=>`<tr><td>${n}</td><td>${k==='pc'&&tm?`<b>${Math.round(tm.p)}%</b>${tm.rec?' <span class="src">record</span>':''}`:''}</td><td>${B?esc(B[k]):'<span class="src">not in issue</span>'}</td><td>${A?`<b>${esc(A[k])}</b>`:'<span class="src">not in issue</span>'}</td><td>${chg(B,A,k)}</td></tr>`).join('')}</tbody></table></div>
    <h3>Why it is on the walk</h3><ul class="plr">${s.rs.map(r=>`<li><span class="tg t-${r.c}">${CATS[r.c]}</span>${esc(r.t)}</li>`).join('')}</ul>
    <h3>What the team should verify</h3><ul class="plv">${[...new Set(s.rs.map(r=>r.c))].map(cc=>`<li>${esc(VERIFY[cc])}</li>`).join('')}</ul>
@@ -402,14 +482,18 @@ function openCmp(key){const s=PL.stops.find(x=>x.key===key);if(!s)return;PL.cs=s
    <div class="tools" style="margin-top:10px">${it0?`<button class="btn pur" type="button" data-plw="${esc(it0.r)}">Walk it</button>`:''}${s.keys[0]?`<button class="btn" type="button" data-pl4="${esc(s.key)}">See in 4D</button>`:''}<button class="btn" type="button" data-plx>Close</button></div>`;
   $('#plov').classList.add('show');$('#plsh').scrollTop=0}
 
-/* ---- Excel walk list: what is on screen, stop by stop, with columns to fill on site ---- */
+/* ---- Excel walk list: the walk items stop by stop with the baseline, ASC's claim and the walk, and columns to fill on site ---- */
 async function excel(){try{await lib(XLSX_URL)}catch(e){toast('Could not load the Excel tool.');return}
-  const v=view(),cm=(PL.list||[]).find(x=>x.id===PL.cur)||{},title=`Uptown Phase 2 ${v.quick?'quick':'deep'} walk plan for ${fD(PL.sum.nw)}, programme ${cm.name||''} (data date ${fD(cm.dd)})`;
-  const head=['Stop','Place','Priority','Score','Activity ID','Activity','WBS','Checks','Why it is on the walk','ASC %','Team %','Forecast finish','Total float (d)','Longest path','Critical','Next trade','Constraint','Owner','Promised date','Verified (Y/N)','Verified %','Notes'];
-  const row=(s,stop,place)=>{const a=s.act||s.pa||{},tm=s.tm;return[stop,place,'P'+s.pr,s.score,s.id,a.n||(s.items[0]||{}).w||'',(a.w||[]).join(' > '),[...new Set(s.rs.map(r=>CATS[r.c]))].join(', '),s.rs.map(r=>r.t).join(' | '),a.pc==null?'':a.pc,tm?Math.round(tm.p):'',fD(a.ff),a.tf==null?'':a.tf,a.dp?'Yes':'',a.cr?'Yes':'','','','','','','','']};
-  const rows=[[title],[],head];v.places.forEach((g,i)=>{for(const s of(v.quick?shownIn(g,true):g.finds))rows.push(row(s,i+1,g.label))});
-  const cols=[5,26,8,6,16,44,44,22,70,6,6,11,8,8,7,16,22,14,12,10,9,30].map(w=>({wch:w})),wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=cols;XLSX.utils.book_append_sheet(wb,ws,'Walk plan');
-  const off=v.off.slice(0,v.quick?10:5000);if(off.length){const r2=[['Off site: raise at the meeting. Engineering, procurement, approvals and milestones that hold up the site.'],[],head];for(const s of off)r2.push(row(s,'','Off site'));const w2=XLSX.utils.aoa_to_sheet(r2);w2['!cols']=cols;XLSX.utils.book_append_sheet(wb,w2,'Off site')}
+  const v=view(),cm=(PL.list||[]).find(x=>x.id===PL.cur)||{},wb=XLSX.utils.book_new(),W=(rows,cols,name)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=cols.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  const rows=[[`Uptown Phase 2 ${v.quick?'quick':'deep'} walk plan for ${fD(PL.sum.nw)}. Yardstick: approved baseline and site walk. Under test: ASC update ${cm.name||''} (data date ${fD(cm.dd)}).`],[],
+    ['Stop','Place','Priority','Walk item','Element','Location','Baseline % by this walk','Baseline finish','Days past baseline finish','Baseline critical path','ASC claims %','ASC activities','ASC forecast finish','Last walk %','Last walk date','Claim status','Checks','Why it is on the walk','Seen on site %','Confirmed (Y/N)','Next trade','Constraint','Owner','Promised date','Notes']];
+  v.places.forEach((g,i)=>{for(const r of(v.quick?shownIn(g,true):g.rows)){const it=r.it,k=r.k;rows.push([i+1,g.label,'P'+r.pr,it.w,it.e||'',it.loc||'',k.p==null?'':R(k.p),it.bf?fD(it.bf):'',k.late||'',it.cp?'Yes':'',r.cl==null?'':R(r.cl),r.g?r.g.n:0,r.g&&r.g.fin?fD(r.g.fin):'',r.L?R(r.L.p):'',r.L?fD(r.Lw)+(r.L.rec?' record':''):'',(CONF[r.conf]||[''])[0],[...new Set(r.rs.map(x=>CATS[x.c]))].join(', '),r.rs.map(x=>x.t).join(' | '),'','','','','','',''])}});
+  W(rows,[5,26,8,44,16,22,10,11,9,9,9,8,11,9,14,16,24,90,10,10,16,22,14,12,30],'Walk plan');
+  const ah=['Place','Walk item','Priority','Activity ID','Activity','WBS','Checks','What ASC’s file shows','ASC %','ASC earlier %','ASC forecast finish','ASC float (d)','ASC longest path'],arow=(s,place,item)=>{const a=s.act||s.pa||{};return[place,item,'P'+s.pr,s.id,a.n||'',(a.w||[]).join(' > '),[...new Set(s.rs.map(r=>CATS[r.c]))].join(', '),s.rs.map(r=>r.t).join(' | '),s.act?a.pc:'',s.pa?s.pa.pc:'',fD(a.ff),a.tf==null?'':a.tf,a.dp?'Yes':'']};
+  const r2=[['ASC’s activities behind the walk plan: what its file claims and what changed since its earlier update.'],[],ah];
+  for(const g of v.places){for(const r of(v.quick?shownIn(g,true):g.rows))if(r.g)for(const s of r.g.finds)r2.push(arow(s,g.label,r.it.w));for(const s of g.loose)r2.push(arow(s,g.label,'(no walk item)'))}
+  if(r2.length>3)W(r2,[26,34,8,18,44,50,22,90,7,9,12,9,9],'ASC activities');
+  const off=v.off.slice(0,v.quick?10:5000);if(off.length){const r3=[['Off site: raise at the meeting. Engineering, procurement, approvals and milestones in ASC’s file that hold up the site.'],[],ah];for(const s of off)r3.push(arow(s,'Off site',''));W(r3,[10,6,8,18,44,50,22,90,7,9,12,9,9],'Off site')}
   XLSX.writeFile(wb,`Uptown_${v.quick?'Quick':'Deep'}_Walk_Plan_${PL.sum.nw}.xlsx`)}
 
 /* ---- events ---- */
@@ -424,11 +508,13 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-plx
   if(t.dataset.plx!==undefined||t.id==='plov'){$('#plov').classList.remove('show');return}
   if(t.dataset.plm){PL.o.mode=t.dataset.plm;PL.open={};render();return}if(t.dataset.plb){PL.o.b=t.dataset.plb;render();return}if(t.dataset.plk){PL.o.cat=t.dataset.plk;render();return}if(t.dataset.pls){PL.o.sort=t.dataset.pls;render();return}
   if(t.dataset.plo!==undefined){PL.open[t.dataset.plo]=!PL.open[t.dataset.plo];render();return}
+  if(t.dataset.pla!==undefined){PL.acts[t.dataset.pla]=!PL.acts[t.dataset.pla];render();return}
+  if(t.dataset.pll!==undefined){PL.loose[t.dataset.pll]=!PL.loose[t.dataset.pll];render();return}
   if(t.id==='ploffm'){PL.offN+=50;render();return}
   if(t.id==='plre'){refresh();return}
-  if(t.dataset.plc||t.dataset.pl){openCmp(t.dataset.plc||t.dataset.pl);return}
+  const ck=t.dataset.plc||t.dataset.pl;if(ck){if(ck.startsWith('R:'))openRow(ck);else openCmp(ck);return}
   if(t.dataset.plw){$('#plov').classList.remove('show');ui.due=false;openItem(t.dataset.plw);return}
-  if(t.dataset.pl4){const s=PL.stops.find(x=>x.key===t.dataset.pl4);$('#plov').classList.remove('show');publish();show('4d');if(s&&s.keys[0])D4.focusKey(s.keys[0],'W');return}
+  if(t.dataset.pl4){const k4=t.dataset.pl4,x=k4.startsWith('R:')?PL.rows.find(r=>r.key===k4):PL.stops.find(s=>s.key===k4);$('#plov').classList.remove('show');publish();show('4d');if(x&&x.keys[0])D4.focusKey(x.keys[0],'W');return}
   if(t.id==='pl4all'){publish();show('4d');D4.focusKey&&setTimeout(()=>{const b=$('#seg4 button[data-m4="W"]');if(b)b.click()},300);return}
   if(t.id==='plxl'){excel();return}});
-return{render,bg,tagAct,readXER,compute,view,PL}})();
+return{render:tab,bg,tagAct,readXER,compute,view,PL}})();
