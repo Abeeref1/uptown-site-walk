@@ -12,4 +12,6 @@ Variables: `DATA_KEY`, `ADMIN_PIN` (admin password), `ADMIN_NAME`, `DATA_DIR` (a
 
 - Upload a P6 XER, an Excel/CSV export, or a zip of them. The browser reads the file in pieces, so size is not a limit, and sends a small compressed copy.
 - The server never parses a programme. It streams it to `DATA_DIR/prog/<id>.json.gz` and serves it back compressed. Older issues saved as plain `.json` still open.
+- The approved baseline in the walk register is the yardstick. ASC's weekly file is a claim under test: every walk item shows the baseline, ASC's claim and the walk side by side.
+- Paths view: the critical path of the approved baseline (register items marked critical) and ASC's longest path (P6 driving path flag, or lowest float when the file has no flag), each drawn as a flow of stages and steps with alerts. It also lists the open milestones in ASC's file and where its float-critical work sits. Both paths can be shown in 4D and exported to Excel.
 - `build/plan.js`, `build/d4.js` and `build/shim.js` are the sources of the matching blocks inside `public/index.html`. Keep them identical.
