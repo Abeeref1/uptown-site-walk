@@ -1941,7 +1941,7 @@ function render(){const v=$('#v-plan');if(!v)return;if(!PL.list&&!PL.busy){PL.bu
     if(S.prevProj&&S.proj&&S.prevProj!==S.proj)warn.push(`Different project codes: ${S.prevProj} and ${S.proj}.`);
     if(S.projects>1)warn.push(`This XER holds ${S.projects} projects. The one with the most activities was used${S.proj?' ('+S.proj+')':''}.`)}
   v.innerHTML=`<div class="box plhead"><div class="hd"><h2>Walk planner</h2><span class="src">ASC’s weekly programme is a claim, not the record. Here it is checked against the approved baseline already in this app and against what the team sees on the walk. Nothing in ASC’s file is taken as right until the walk confirms it.</span></div>
-   <div class="tools"><label class="btn pur" for="plfile"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg> Upload ASC’s update (P6 XER, Excel or zip)</label><input type="file" id="plfile" accept=".xer,.xlsx,.xls,.csv,.zip" multiple hidden>
+   <div class="tools"><label class="btn pur" for="plfile"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg> Upload ASC’s update (P6 XER, Excel or zip)</label><input type="file" id="plfile" multiple hidden>
    ${L.length?`<label class="plsel">ASC update to check <select id="plcur">${opt(PL.cur)}</select></label><label class="plsel">ASC’s earlier update <select id="plprev"><option value="">None</option>${opt(PL.prev)}</select></label>${S?'<button class="btn" type="button" id="plre">Recheck</button>':''}`:''}</div>
    ${PL.busy?`<p class="src plbusy">${esc(PL.busy)}</p>`:''}${PL.err?`<p class="src" style="color:var(--red);font-weight:600">${esc(PL.err)}</p>`:''}${PL.note?`<p class="src">${esc(PL.note)}</p>`:''}
    ${S?`<p class="plyard"><b>Yardstick:</b> the approved baseline in this app (planned %, baseline finish, critical path) and the site walk. <b>Under test:</b> ASC’s update, data date ${fD(S.dd)}.</p>
@@ -2148,11 +2148,21 @@ function pathsHTML(){const P=PL.paths;if(!P)return'';const lp=P.lp,bc=P.bc,ms=P.
 function pack(r){if(!r.wbs){const ix=new Map();r.wbs=[];for(const a of r.acts){const k=(a.w||[]).join('\u0001');let i=ix.get(k);if(i==null){i=r.wbs.length;ix.set(k,i);r.wbs.push(a.w||[])}a.wi=i}}
   return r.acts.map(a=>{const o={i:a.i,n:a.n,wi:a.wi,s:a.s,pc:a.pc};for(const k of['as','af','fs','ff','ps','pf','su'])if(a[k])o[k]=a[k];if(a.tf!=null)o.tf=a.tf;if(a.cr)o.cr=1;if(a.dp)o.dp=1;if(a.ty)o.ty=a.ty;if(a.pr&&a.pr.length)o.pr=a.pr;return o})}
 async function gzip(text){if(typeof CompressionStream==='undefined')return null;try{return await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob()}catch(e){return null}}
-async function one(j){let r;
-  if(/\.xer$/i.test(j.name)){busy(`Reading ${j.name}…`);r=await readXER(await j.open(),j.size,f=>busyP(`Reading ${j.name}… ${Math.round(f*100)}%`))}
-  else if(/\.(xlsx|xls|csv)$/i.test(j.name)){busy(`Reading ${j.name}…`);await lib(XLSX_URL);r=parseSheet(XLSX.read(await new Response(await j.open()).arrayBuffer(),{type:'array',cellDates:true}))}
-  else if(/\.xml$/i.test(j.name))throw new Error('This is a P6 XML file. Export it from P6 as XER instead: File, Export, Primavera PM (XER).');
-  else throw new Error('Use the P6 XER file or an Excel export. PDF programmes cannot be compared.');
+async function kindOf(f){const n=f.name||'';let b;try{b=new Uint8Array(await f.slice(0,4096).arrayBuffer())}catch(e){b=new Uint8Array(0)}
+  if(b[0]===0x50&&b[1]===0x4B&&b[2]===3&&b[3]===4){if(/\.xlsx$/i.test(n))return'xlsx';try{const en=await zipList(f);if(en.some(x=>/^(\[Content_Types\]\.xml|xl\/workbook\.xml)$/.test(x.name)))return'xlsx'}catch(e){}return'zip'}
+  if(b[0]===0xD0&&b[1]===0xCF&&b[2]===0x11&&b[3]===0xE0)return'xls';
+  let t='';try{t=new TextDecoder(sniff(b)).decode(b).replace(/^\uFEFF/,'')}catch(e){}
+  if(/^%PDF/.test(t))return'pdf';
+  if(/^ERMHDR/.test(t)||/(^|\n)%T\t/.test(t))return'xer';
+  if(/^\s*</.test(t))return'xml';
+  const m=n.match(/\.(xer|xlsx|xls|csv|zip|xml|pdf)$/i);if(m)return m[1].toLowerCase();
+  if(/[,;\t]/.test((t.split('\n')[0])||''))return'csv';return'other'}
+async function one(j){let r;const k=j.kind||((j.name.match(/\.(xer|xlsx|xls|csv|xml|pdf)$/i)||[])[1]||'').toLowerCase();
+  if(k==='xer'){busy(`Reading ${j.name}…`);r=await readXER(await j.open(),j.size,f=>busyP(`Reading ${j.name}… ${Math.round(f*100)}%`))}
+  else if(k==='xlsx'||k==='xls'||k==='csv'){busy(`Reading ${j.name}…`);await lib(XLSX_URL);r=parseSheet(XLSX.read(await new Response(await j.open()).arrayBuffer(),{type:'array',cellDates:true}))}
+  else if(k==='pdf')throw new Error(`${j.name} is a PDF. A PDF programme cannot be checked: ask ASC for the P6 XER file.`);
+  else if(k==='xml')throw new Error('This is a P6 XML file. Export it from P6 as XER instead: File, Export, Primavera PM (XER).');
+  else throw new Error(`${j.name} is not a P6 XER or an Excel programme. Ask ASC for the native P6 export (XER).`);
   if(r.cut)PL.note=`${j.name} looks cut off: it has no end marker${r.links?'':' and no links between activities'}. It was read as far as it goes. If the result looks wrong, ask ASC to send it again.`;
   const dup=(PL.list||[]).find(x=>x.v===2&&x.name===j.name&&x.dd===r.dd&&x.n===r.acts.length);if(dup)return{meta:dup,dup:true};
   busy(`Saving ${j.name}: ${r.acts.length.toLocaleString('en-GB')} activities…`);
@@ -2161,11 +2171,11 @@ async function one(j){let r;
   return{meta:res.meta}}
 async function upload(files){files=[...(files||[])];if(!files.length)return;if(!SW.canSend()){toast('View only.');return}PL.err='';PL.note='';const done=[];
   try{const jobs=[];
-    for(const f of files){
-      if(/\.zip$/i.test(f.name)){busy(`Opening ${f.name}…`);const en=(await zipList(f)).filter(x=>/\.(xer|xlsx|xls|csv)$/i.test(x.name)&&!/(^|\/)(__MACOSX|\.)/.test(x.name));
+    for(const f of files){const kd=await kindOf(f);
+      if(kd==='zip'){busy(`Opening ${f.name}…`);const en=(await zipList(f)).filter(x=>/\.(xer|xlsx|xls|csv)$/i.test(x.name)&&!/(^|\/)(__MACOSX|\.)/.test(x.name));
         if(!en.length)throw new Error('There is no XER or Excel programme inside this zip.');
         for(const x of en)jobs.push({name:x.name.split('/').pop(),size:x.usize,open:()=>zipOpen(f,x)})}
-      else jobs.push({name:f.name,size:f.size,open:async()=>f.stream?f.stream():new Response(f).body})}
+      else jobs.push({name:f.name,kind:kd,size:f.size,open:async()=>f.stream?f.stream():new Response(f).body})}
     for(const j of jobs)done.push(await one(j));
     await loadList();const L=PL.list||[],top=L[L.length-1],up=done.map(d=>d.meta).sort((a,b)=>a.dd<b.dd?1:-1)[0],fresh=done.filter(d=>!d.dup);
     PL.cur=top?top.id:up.id;PL.prev=prevOf(PL.cur);const pv=L.find(x=>x.id===PL.prev),showing=top&&top.id!==up.id?` Showing the latest issue, ${fD(top.dd)}${pv?', compared with '+fD(pv.dd):''}.`:pv?` Compared with ${fD(pv.dd)}.`:'';
@@ -2252,7 +2262,14 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-plx
   if(t.dataset.pl4){const k4=t.dataset.pl4,x=k4.startsWith('R:')?PL.rowAll.get(k4.slice(2)):PL.stops.find(s=>s.key===k4)||PL.xs[k4];$('#plov').classList.remove('show');publish();show('4d');if(x&&x.keys[0])D4.focusKey(x.keys[0],'W');return}
   if(t.id==='pl4all'){publish();show('4d');D4.setMode('W');return}
   if(t.id==='plxl'){excel();return}});
-return{render:tab,bg,tagAct,readXER,compute,view,PL,openStage}})();
+async function takeShared(){const q=new URLSearchParams(location.search).get('share');if(!q)return;
+  try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}
+  if(q==='none'){setTimeout(()=>toast('Open the app once from its icon, then share the file again.'),400);return}
+  const files=[];try{const c=await caches.open('share-in');for(const r of await c.keys()){const res=await c.match(r);if(res){const b=await res.blob();files.push(new File([b],decodeURIComponent(res.headers.get('x-name')||'shared.xer'),{type:b.type}))}await c.delete(r)}}catch(e){}
+  if(!files.length){setTimeout(()=>toast('The shared file did not arrive. Share it again.'),400);return}
+  try{show('plan')}catch(e){}upload(files)}
+try{window.SW&&SW.ready.then(()=>setTimeout(takeShared,0))}catch(e){}
+return{render:tab,bg,tagAct,readXER,compute,view,PL,openStage,kindOf,upload}})();
 
 /* ---------- start ---------- */
 SW.data().then(list=>{ITEMS=list;BYREF={};for(const it of ITEMS)BYREF[it.r]=it;loaded=true;computeAll();if(!ui.l||!levelsOf(ui.b).includes(ui.l))pickFloor();rerender();

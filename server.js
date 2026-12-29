@@ -444,6 +444,8 @@ const server = http.createServer(async (req, res) => {
     }
     p = p.slice(BASE.length + 1);
     if (p.startsWith('api/')) return await apiRoute(req, res, p.slice(4), url.searchParams);
+    // Android share sheet: the service worker normally takes the file; this only runs if it was not ready yet
+    if (p === 'share-target') { req.resume(); res.writeHead(303, { Location: BASE + '/?share=none' }); return res.end(); }
     if (p === '_m/model.bin') {
       if (!userOf(req)) return send(res, 401, 'Sign in', 'text/plain');
       if (!MODEL_GZ) return send(res, 404, 'No model', 'text/plain');
