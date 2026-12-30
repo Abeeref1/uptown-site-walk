@@ -1631,26 +1631,69 @@ async function zipOpen(file,en){const h=new DataView(await file.slice(en.at,en.a
   return raw.pipeThrough(new DecompressionStream('deflate-raw'))}
 
 /* ---- Excel or CSV export from P6 ---- */
-function parseSheet(wb){const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
-  let hi=-1;for(let i=0;i<Math.min(rows.length,30);i++)if(rows[i].some(c=>/^activity id$|^task code$/i.test(String(c).trim()))){hi=i;break}
+/* ---- Excel programmes: a flat export with Activity IDs, or ASC's tree export (Activity Name indented under its floor, sheets by zone and trade) ---- */
+function shRows(wb,sn){return XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''})}
+function hdrAt(rows,re){for(let i=0;i<Math.min(rows.length,30);i++)if(rows[i].some(c=>re.test(String(c).trim())))return i;return-1}
+function fracCol(rows,from,c){if(c<0)return false;let mx=null;for(let r=from;r<rows.length;r++){const x=rows[r][c];if(x===''||x==null)continue;const v=parseFloat(String(x).replace('%',''));if(isNaN(v))continue;if(/%/.test(String(x)))return false;if(mx==null||v>mx)mx=v}return mx!=null&&mx<=1.0001}
+function ddFromName(n){n=String(n||'');let m=n.match(/(\d{1,2})[\s_.\-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.\-]*(\d{4}|\d{2})(?!\d)/i);
+  if(m){const y=m[3].length===2?2000+ +m[3]:+m[3];return isoD(new Date(y,MONS[m[2].toLowerCase()],+m[1]))}m=n.match(/(20\d\d)[\-_.](\d\d)[\-_.](\d\d)/);return m?`${m[1]}-${m[2]}-${m[3]}`:null}
+function hid(s){let h1=0x811c9dc5,h2=0x9747b28c;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,16777619);h2=Math.imul(h2^c,1597334677)}return(h1>>>0).toString(36).toUpperCase().padStart(7,'0')+(h2>>>0).toString(36).toUpperCase().slice(0,3)}
+function parseSheet(wb,fname){
+  for(const sn of wb.SheetNames){const rows=shRows(wb,sn);if(hdrAt(rows,/^activity id$|^task code$/i)>=0)return parseFlat(rows,fname)}
+  for(const sn of wb.SheetNames){if(hdrAt(shRows(wb,sn),/^activity name$|^task name$/i)>=0)return parseTree(wb,fname)}
+  throw new Error('Could not find an "Activity Name" column. Export the P6 layout with Activity Name, Start, Finish and % Complete.')}
+function parseTree(wb,fname){const acts=[],seen=new Map();let sheets=0,maxA=null,dupes=0;
+  const nm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
+  for(const sn of wb.SheetNames){const rows=shRows(wb,sn),hi=hdrAt(rows,/^activity name$|^task name$/i);if(hi<0)continue;
+    const H=rows[hi].map(c=>String(c).trim()),col=re=>H.findIndex(h=>re.test(h));
+    const C={n:col(/^activity name$|^task name$/i),d:col(/^original duration$|^(planned |at completion )?duration$/i),bs:col(/^(planned|target|baseline|bl project) start$/i),bf:col(/^(planned|target|baseline|bl project) finish$/i),
+      s:col(/^start$|^forecast start$/i),f:col(/^finish$|^forecast finish$/i),pc:col(/^actual % complete$|^(activity |physical |duration )?% complete$/i),pp:col(/^(planned|baseline|schedule) % complete$/i),
+      tf:col(/^total float/i),vr:col(/^variance\s*-?\s*(bl project )?(completion|finish)/i)};
+    if(C.n<0||(C.s<0&&C.f<0))continue;sheets++;
+    const fpc=fracCol(rows,hi+1,C.pc),fpp=fracCol(rows,hi+1,C.pp),L=[];
+    for(let r=hi+1;r<rows.length;r++){const R=rows[r],raw=R[C.n];if(raw==null||raw==='')continue;const s=String(raw);if(/^\s*(activity|task) name\s*$/i.test(s))continue;
+      const t=s.replace(/^[\s\u00a0]+/,'');if(!t.trim())continue;L.push({ind:s.length-t.length,n:t.trim(),R})}
+    if(!L.length)continue;
+    const fin=L.some(x=>/^(Internal|External) Finishes/i.test(x.n)),top=L.reduce((m,x)=>Math.min(m,x.ind),99),base=[];
+    if(!fin&&!L.some(x=>/^Structure Works/i.test(x.n))){base.push('Structure Works');const z=L.find(x=>x.ind===top);if(z&&!/^(Zone\s*\d|Steel Structure Bridges)/i.test(z.n)){const m=sn.match(/zone\s*(\d)/i);if(m)base.push('Zone '+m[1])}}
+    const st=[];
+    for(let k=0;k<L.length;k++){const x=L[k];while(st.length&&st[st.length-1].ind>=x.ind)st.pop();const nx=L[k+1];if(nx&&nx.ind>x.ind){st.push(x);continue}
+      const R=x.R,w=base.concat(st.map(y=>y.n)),S=C.s>=0?pdate(R[C.s]):null,F=C.f>=0?pdate(R[C.f]):null,du=C.d>=0?parseFloat(R[C.d]):NaN;
+      let as=S&&S.a?S.d:null,af=F&&F.a?F.d:null;const ms=du===0;if(ms&&(as||af)){af=af||as;as=as||af}
+      let pc=C.pc>=0?parseFloat(String(R[C.pc]).replace('%','')):NaN;if(isNaN(pc))pc=0;else if(fpc)pc*=100;
+      let pp=C.pp>=0&&String(R[C.pp]).trim()!==''?parseFloat(String(R[C.pp]).replace('%','')):NaN;if(!isNaN(pp)&&fpp)pp*=100;
+      const s=af?'C':as?'A':'N';if(s==='C')pc=100;
+      const num=c=>c>=0&&String(R[c]).trim()!==''?parseFloat(String(R[c]).replace(/[^\d.\-−]/g,'').replace('−','-')):NaN,tf=num(C.tf),vr=num(C.vr);
+      for(const d of[as,af])if(d&&(!maxA||d>maxA))maxA=d;
+      const a={n:x.n,w,s,pc:Math.round(pc),as,af,fs:as||(S&&S.d)||null,ff:af||(F&&F.d)||null,ps:C.bs>=0?(pdate(R[C.bs])||{}).d||null:null,pf:C.bf>=0?(pdate(R[C.bf])||{}).d||null:null,
+        tf:s==='C'||isNaN(tf)?null:tf,cr:s!=='C'&&!isNaN(tf)&&tf<=0?1:0,ty:ms?'M':'',pr:[]};if(!isNaN(pp))a.pp=Math.round(pp);if(!isNaN(vr))a.vr=vr;
+      // the same activity can sit in two sheets (milestones repeated by trade): keep it once
+      const key=nm(w.join(' > ')+' > '+x.n),sig=[a.fs,a.ff,a.pc].join('|');let id='XL-'+hid(key);
+      if(seen.has(key)){const o=seen.get(key);if(o.sig===sig){dupes++;continue}o.k++;id+='-'+o.k}else seen.set(key,{sig,k:1});
+      a.i=id;acts.push(a)}}
+  if(!acts.length)throw new Error('No activities found under the Activity Name column.');
+  return{acts,proj:'',dd:ddFromName(fname)||maxA||isoD(today()),src:'xlsx',info:{sheets,tree:1,dupes:dupes||undefined}}}
+function parseFlat(rows,fname){
+  let hi=hdrAt(rows,/^activity id$|^task code$/i);
   if(hi<0)throw new Error('Could not find an "Activity ID" column. Export the layout with Activity ID, Activity Name, Start, Finish and % Complete.');
   const H=rows[hi].map(c=>String(c).trim()),col=re=>H.findIndex(h=>re.test(h));
   const C={i:col(/^activity id$|^task code$/i),n:col(/^activity name$|^task name$/i),w:col(/^wbs( name| path)?$/i),s:col(/^start$|^forecast start$|^early start$|^remaining early start$/i),f:col(/^finish$|^forecast finish$|^early finish$|^remaining early finish$/i),
-    as:col(/^actual start$/i),af:col(/^actual finish$/i),pc:col(/^(activity |physical |duration |schedule )?% complete$|^physical %/i),tf:col(/^total float/i),st:col(/^activity status$|^status$/i),cr:col(/^critical$/i),pr:col(/^predecessors$/i),bs:col(/^(planned|target|bl project) start$/i),bf:col(/^(planned|target|bl project) finish$/i)};
+    as:col(/^actual start$/i),af:col(/^actual finish$/i),pc:col(/^(activity |physical |duration |schedule )?% complete$|^physical %/i),tf:col(/^total float/i),pp:col(/^(planned|baseline|schedule) % complete$/i),st:col(/^activity status$|^status$/i),cr:col(/^critical$/i),pr:col(/^predecessors$/i),bs:col(/^(planned|target|bl project) start$/i),bf:col(/^(planned|target|bl project) finish$/i)};
   if(C.n<0||(C.s<0&&C.f<0))throw new Error('The file needs at least Activity ID, Activity Name, Start and Finish columns.');
   let ddv=null;for(let i=0;i<hi;i++)for(let j=0;j<rows[i].length;j++)if(/data date/i.test(String(rows[i][j]))){const v=pdate(rows[i][j+1])||pdate(String(rows[i][j]).replace(/.*data date[:\s]*/i,''));if(v)ddv=v.d}
-  const acts=[];
+  const acts=[],fpc=fracCol(rows,hi+1,C.pc),fpp=fracCol(rows,hi+1,C.pp);
   for(let r=hi+1;r<rows.length;r++){const R=rows[r],id=String(R[C.i]||'').trim();if(!id||!R[C.n])continue;
     const S=C.s>=0?pdate(R[C.s]):null,F=C.f>=0?pdate(R[C.f]):null,AS=C.as>=0?pdate(R[C.as]):null,AF=C.af>=0?pdate(R[C.af]):null;
-    let pc=C.pc>=0?parseFloat(String(R[C.pc]).replace('%','')):NaN;if(!isNaN(pc)&&pc<=1&&String(R[C.pc]).indexOf('%')<0&&!/%/.test(H[C.pc]+''))pc=pc*100;if(isNaN(pc))pc=0;
+    let pc=C.pc>=0?parseFloat(String(R[C.pc]).replace('%','')):NaN;if(isNaN(pc))pc=0;else if(fpc)pc*=100;
     const stx=C.st>=0?String(R[C.st]):'';const as=(AS&&AS.d)||(S&&S.a?S.d:null),af=(AF&&AF.d)||(F&&F.a?F.d:null);
     const st=/complete/i.test(stx)||af?'C':/progress|active|started/i.test(stx)||as?'A':'N';if(st==='C')pc=100;
     const tf=C.tf>=0&&String(R[C.tf]).trim()!==''?parseFloat(String(R[C.tf]).replace(/[^\d.\-−]/g,'').replace('−','-')):null;
     const crx=C.cr>=0?String(R[C.cr]):'';
     acts.push({i:id,n:String(R[C.n]),w:C.w>=0?String(R[C.w]).split(/\s*>\s*|\s*\/\s*/).filter(Boolean):[],s:st,pc:Math.round(pc),as,af,fs:as||(S&&S.d)||null,ff:af||(F&&F.d)||null,
       ps:C.bs>=0?(pdate(R[C.bs])||{}).d||null:null,pf:C.bf>=0?(pdate(R[C.bf])||{}).d||null:null,tf:st==='C'||tf==null||isNaN(tf)?null:tf,
-      cr:st!=='C'&&(/^(y|yes|true|1)$/i.test(crx.trim())||(tf!=null&&!isNaN(tf)&&tf<=0))?1:0,ty:'',pr:C.pr>=0?String(R[C.pr]).split(/[,;]\s*/).map(x=>x.trim().split(/\s+/)[0]).filter(Boolean):[]})}
-  return{acts,proj:'',dd:ddv||isoD(today()),src:'xlsx'}}
+      cr:st!=='C'&&(/^(y|yes|true|1)$/i.test(crx.trim())||(tf!=null&&!isNaN(tf)&&tf<=0))?1:0,ty:'',pr:C.pr>=0?String(R[C.pr]).split(/[,;]\s*/).map(x=>x.trim().split(/\s+/)[0]).filter(Boolean):[]});
+    if(C.pp>=0&&String(R[C.pp]).trim()!==''){let pp=parseFloat(String(R[C.pp]).replace('%',''));if(!isNaN(pp)){if(fpp)pp*=100;acts[acts.length-1].pp=Math.round(pp)}}}
+  return{acts,proj:'',dd:ddv||ddFromName(fname)||isoD(today()),src:'xlsx'}}
 
 /* ---- where an activity is on site: same WBS rules as the target programme, then name rules ---- */
 function lvTok(t){t=String(t||'').trim();let m=t.match(/^B0?(\d)$/);if(m)return'B'+m[1];if(t==='GF')return'GF';m=t.match(/^P0?(\d)$/);if(m)return'P0'+m[1];m=t.match(/^L(\d+)$/);if(m)return'L'+String(+m[1]).padStart(2,'0');if(/^roof/i.test(t))return'ROOF';return null}
@@ -1742,7 +1785,15 @@ const prOf=s=>s>=80?1:s>=55?2:3,R=x=>Math.round(x);
 function rank(rs){return Math.round((rs[0]?rs[0].w:0)+(rs[1]?rs[1].w/3:0)+(rs[2]?rs[2].w/6:0))}
 // what ASC's own file shows is supporting evidence, so each kind is capped below the baseline and walk checks
 const CAPK={reopen:82,jump:60,future:46,misfin:42,fin:44,gone:60,stall:38,misstart:34,due:36,pushed:30,seq:26,crit:26,down:36,susp:40};
-function compute(cur,prev){const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?prev.meta.dd:null,nw=nextWed(ddc),nwI=isoD(nw),look=isoD(new Date(nw.getTime()+14*DAY)),IBK=itemsByKey(),stops=[];
+function link(cur,prev){if(!cur||!prev)return;const pid=prev.meta.id||prev.meta.name+prev.meta.dd;if(cur.lk&&cur.lk.id===pid)return;
+  let hit=0;for(const a of cur.acts){const p=prev.by[a.i];if(p&&p.n===a.n)hit++}
+  const cross=cur.meta.src!==prev.meta.src||hit<Math.min(cur.acts.length,prev.acts.length)*0.5;cur.lk={id:pid,cross,n:hit};if(!cross)return;
+  const nm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),key=(a,l)=>[(a.k||[]).slice().sort().join(','),...(l?(a.w||[]).slice(-l):[]).map(nm),nm(a.n)].join('|');
+  const cf=new Set(cur.acts.filter(a=>a.k&&a.k.length)),pf=new Set(prev.acts.filter(a=>a.k&&a.k.length));let n=0;
+  for(const l of[3,2,1,0]){const pm=new Map(),cm=new Map();for(const a of pf){const k=key(a,l);pm.set(k,pm.has(k)?null:a)}for(const a of cf){const k=key(a,l);cm.set(k,cm.has(k)?null:a)}
+    for(const[k,a]of cm){if(!a)continue;const p=pm.get(k);if(!p)continue;if(!prev.by[a.i])prev.by[a.i]=p;if(!cur.by[p.i])cur.by[p.i]=a;cf.delete(a);pf.delete(p);n++}}
+  cur.lk.n=n}
+function compute(cur,prev){link(cur,prev);const X=!!(prev&&cur.lk&&cur.lk.cross);const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?prev.meta.dd:null,nw=nextWed(ddc),nwI=isoD(nw),look=isoD(new Date(nw.getTime()+14*DAY)),IBK=itemsByKey(),stops=[];
   const back=n=>{const x=ds(ddc);return x?isoD(new Date(x.getTime()-n*DAY)):''},wkAgo=back(7),recent=back(45),gapD=ddp?dd(ddc,ddp)||0:0;
   const itemsOf=(keys,name)=>{const s=new Set(),o=[];for(const k of keys)for(const it of IBK[k]||[])if(!s.has(it.r)){s.add(it.r);o.push(it)}
     if(!name||o.length<3)return o;const tk=String(name).toLowerCase().match(/[a-z]{4,}/g)||[],w=tk.filter(x=>!GEN.has(x));if(!w.length)return o;
@@ -1753,7 +1804,7 @@ function compute(cur,prev){const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?pre
   const edge=minTF==null?null:minTF+(minTF<0?5:0);
   const tierOf=a=>!a||a.s==='C'?0:a.dp||(!hasDP&&edge!=null&&a.tf!=null&&a.tf<=edge&&a.tf<=0)?1:a.cr||(a.tf!=null&&a.tf<=0)?2:a.tf!=null&&a.tf<=10?3:0;
   if(!hasDP)for(const a of cur.acts)if(tierOf(a)===1)nDP++;
-  for(const a of cur.acts){const pa=prev?prev.by[a.i]||null:null,rs=[],T=tierOf(a),tb=T===1?8:T===2?4:0;a.it=a.site&&a.k.length?itemsOf(a.k,a.n):null;if(prev&&!pa)added++;
+  for(const a of cur.acts){const pa=prev?prev.by[a.i]||null:null,rs=[],T=tierOf(a),tb=T===1?8:T===2?4:0;a.it=a.site&&a.k.length?itemsOf(a.k,a.n):null;if(prev&&!pa&&!X)added++;
     const newFin=a.s==='C'&&(pa?pa.s!=='C':!prev&&!!a.af&&a.af>wkAgo&&a.af<=ddc);if(pa&&pa.s!=='C'&&a.s==='C')fin++;
     // a finish reported since the last issue is a claim to confirm
     if(newFin&&a.site){const lp=pa?pa.dp:a.dp,wasCr=lp||(pa&&pa.cr);
@@ -1781,7 +1832,7 @@ function compute(cur,prev){const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?pre
     if(a.su)rs.push({c:'odd',k:'susp',w:40+tb,t:`Suspended in ASC’s file since ${fD(a.su)} and not resumed.`});
     if(!rs.length)continue;
     stops.push({key:'A:'+a.i,id:a.i,act:a,pa,items:a.it||[],keys:a.k,rs,site:a.site,tier:T})}
-  let gone=0;if(prev)for(const pa of prev.acts){if(cur.by[pa.i])continue;gone++;if(pa.s==='C')continue;const gs=siteOf(pa);
+  let gone=0;if(prev&&!X)for(const pa of prev.acts){if(cur.by[pa.i])continue;gone++;if(pa.s==='C')continue;const gs=siteOf(pa);
     stops.push({key:'G:'+pa.i,id:pa.i,act:null,pa,items:gs&&pa.k.length?itemsOf(pa.k,pa.n):[],keys:pa.k,site:gs,tier:0,rs:[{c:'gone',k:'gone',w:pa.dp?66:pa.cr?58:pa.s==='A'?40:26,t:`In ASC’s last issue (${pa.pc}%, finish ${fD(pa.ff)}) but not in this one.`}]})}
   for(const s of stops){s.rs.sort((a,b)=>b.w-a.w);s.score=score(s.rs);s.pr=prOf(s.score);s.top=CATS[s.rs[0].c];s.crit=s.rs.some(r=>r.nx);
     if(s.site){const P=placeOf(s);s.b=P[0];s.lv=P[1];s.pl=P[0]+'|'+P[1];s.plab=P[0]==='Not matched'?P[1]:P[0]+' · '+lvLab(P[1])}else{s.b='Off site';s.lv='';s.pl='';s.plab='Off site'}}
@@ -1790,7 +1841,7 @@ function compute(cur,prev){const c=ctx(),wk=c.wkKey,ddc=cur.meta.dd,ddp=prev?pre
   PL.rows=rollup(cur,prev,stops,{wk,ddc,ddp,nwI});
   PL.paths=pathView(cur,prev,PT,stops,{ddc,ddp,nwI,hasDP});
   const m=cur.meta||{},rw=PL.rows,cf=k=>rw.filter(r=>r.conf===k).length;
-  PL.sum={n:cur.acts.length,site:nSite,loc:nLoc,hasDP,nDP,neg:nNeg,minTF,added,gone,fin,reopen,pushed,dd:ddc,pdd:ddp,nw:nwI,prevN:prev?prev.acts.length:0,proj:m.proj,prevProj:prev?prev.meta.proj:'',
+  PL.sum={cross:X,linkN:X?cur.lk.n:0,tree:!!(cur.meta&&cur.meta.tree),n:cur.acts.length,site:nSite,loc:nLoc,hasDP,nDP,neg:nNeg,minTF,added,gone,fin,reopen,pushed,dd:ddc,pdd:ddp,nw:nwI,prevN:prev?prev.acts.length:0,proj:m.proj,prevProj:prev?prev.meta.proj:'',
     projects:m.projects||1,end:m.fin||'',late:m.fin&&m.pfin?dd(m.fin,m.pfin):null,items:ALL().length,linked:PL.linked||0,todo:cf('todo'),ok:cf('ok'),no:cf('no'),behind:rw.filter(r=>r.rs.some(x=>x.c==='base')).length,bcrit:rw.filter(r=>r.bcrit).length};
   return stops}
 
@@ -1935,9 +1986,9 @@ function render(){const v=$('#v-plan');if(!v)return;if(!PL.list&&!PL.busy){PL.bu
   const S=PL.sum,o=PL.o,V=S?view():null,num=x=>Number(x||0).toLocaleString('en-GB'),lone=PL.stops.filter(s=>!s.site||!s.items.length);
   const cnt=c=>PL.rows.filter(r=>r.rs.some(x=>x.c===c)).length+lone.filter(s=>s.rs.some(x=>x.c===c)).length;
   const bl=['All',...BUILD.filter(b=>b!=='Tower 2'),'Not matched','Off site'],bn=b=>b==='All'?PL.rows.length+lone.length:PL.rows.filter(r=>r.b===b).length+lone.filter(s=>s.b===b).length;
-  const warn=[];if(S){if(!S.site)warn.push('No site activities were found in ASC’s file. Check it is the full programme, not only the engineering or procurement part.');
+  const warn=[];if(S&&S.cross)warn.push(`ASC’s earlier update is in a different format, so ${num(S.linkN)} activities were paired by floor and name. Changes are shown for those only, and the disappeared check is off for this pair.`);if(S){if(!S.site)warn.push('No site activities were found in ASC’s file. Check it is the full programme, not only the engineering or procurement part.');
     else if(S.items&&S.linked/S.items<.4)warn.push(`Only ${num(S.linked)} of ${num(S.items)} walk items could be linked to activities in ASC’s file. ASC’s other site activities are listed under each place as "no walk item".`);
-    if(S.prevN&&Math.abs(S.n-S.prevN)/S.prevN>.2)warn.push(`ASC’s activity count changed from ${num(S.prevN)} to ${num(S.n)}. Make sure both files are complete exports of the same project.`);
+    if(S.prevN&&!S.cross&&Math.abs(S.n-S.prevN)/S.prevN>.2)warn.push(`ASC’s activity count changed from ${num(S.prevN)} to ${num(S.n)}. Make sure both files are complete exports of the same project.`);
     if(S.prevProj&&S.proj&&S.prevProj!==S.proj)warn.push(`Different project codes: ${S.prevProj} and ${S.proj}.`);
     if(S.projects>1)warn.push(`This XER holds ${S.projects} projects. The one with the most activities was used${S.proj?' ('+S.proj+')':''}.`)}
   v.innerHTML=`<div class="box plhead"><div class="hd"><h2>Walk planner</h2><span class="src">ASC’s weekly programme is a claim, not the record. Here it is checked against the approved baseline already in this app and against what the team sees on the walk. Nothing in ASC’s file is taken as right until the walk confirms it.</span></div>
@@ -1951,16 +2002,74 @@ function render(){const v=$('#v-plan');if(!v)return;if(!PL.list&&!PL.busy){PL.bu
     ${S.end?`<span><b>${fD(S.end)}</b>ASC’s own finish date${S.late>0?', '+S.late+' d after the baseline':''}</span>`:''}<span><b>${fD(S.nw)}</b>next walk</span></div>`:''}
    ${warn.map(w=>`<p class="plwarn">${esc(w)}</p>`).join('')}
    ${!L.length&&!PL.busy?`<p class="src">No update from ASC uploaded yet. Ask ASC for the native P6 file (XER) of each weekly update. A zip of XER files works too, and so does an Excel export with Activity ID, Activity Name, Start, Finish, % Complete and Total Float.</p>`:''}</div>
-  ${S?`<div class="box plctl"><div class="seg4" role="group"><button type="button" data-plm="quick" aria-pressed="${o.mode==='quick'}">Quick walk (${V.quick?V.places.length:Math.min(QUICK,V.nAll)} stops)</button><button type="button" data-plm="deep" aria-pressed="${o.mode==='deep'}">Deep walk (${num(V.nAll)} stops)</button><button type="button" data-plm="paths" aria-pressed="${o.mode==='paths'}">Paths${PL.paths&&PL.paths.red?` (${PL.paths.red} red alert${PL.paths.red>1?'s':''})`:''}</button></div>
-   ${o.mode==='paths'?`<p class="src" style="margin:0">Two paths, kept apart. The <b>critical path of the approved baseline</b> is the yardstick. <b>${PL.paths?PL.paths.lp.name:'ASC’s longest path'}</b> is what ASC’s own update says drives its finish date. Each is drawn as a flow. Press a box to see its steps and the alerts on them.</p>
+  ${S?`<div class="box plctl"><div class="seg4" role="group"><button type="button" data-plm="quick" aria-pressed="${o.mode==='quick'}">Quick walk (${V.quick?V.places.length:Math.min(QUICK,V.nAll)} stops)</button><button type="button" data-plm="deep" aria-pressed="${o.mode==='deep'}">Deep walk (${num(V.nAll)} stops)</button><button type="button" data-plm="floors" aria-pressed="${o.mode==='floors'}">Floors</button><button type="button" data-plm="paths" aria-pressed="${o.mode==='paths'}">Paths${PL.paths&&PL.paths.red?` (${PL.paths.red} red alert${PL.paths.red>1?'s':''})`:''}</button></div>
+   ${o.mode==='floors'?floorsCtl():o.mode==='paths'?`<p class="src" style="margin:0">Two paths, kept apart. The <b>critical path of the approved baseline</b> is the yardstick. <b>${PL.paths?PL.paths.lp.name:'ASC’s longest path'}</b> is what ASC’s own update says drives its finish date. Each is drawn as a flow. Press a box to see its steps and the alerts on them.</p>
    <div class="tools"><button class="btn" type="button" id="pl4bc">Baseline critical path in 4D</button><button class="btn" type="button" id="pl4lp">ASC’s path in 4D</button><button class="btn" type="button" id="plxl">Excel list</button></div>`:`
    <p class="src" style="margin:0">${V.quick?`The ${V.places.length} stops that matter most: late against the approved baseline, ASC’s biggest unconfirmed claims and the alerts on ASC’s longest path, at least one in every building.`:`Every place with something to check: ${num(V.nRows)} walk items in ${num(V.nAll)} places.`} Each walk item shows the baseline, ASC’s claim and the walk side by side. Press <b>Walk it</b> and type what you see.</p>
    <div class="sc4">${bl.map(b=>`<button type="button" class="chip" data-plb="${esc(b)}" aria-pressed="${o.b===b}">${esc(b==='Basement'?'Basements':b)} (${num(bn(b))})</button>`).join('')}</div>
    <div class="sc4 zn4"><button type="button" class="chip" data-plk="all" aria-pressed="${o.cat==='all'}">All checks</button>${Object.keys(CATS).map(c=>`<button type="button" class="chip" data-plk="${c}" aria-pressed="${o.cat===c}"><span class="tg t-${c}" style="margin:0"></span>${CATS[c]} (${num(cnt(c))})</button>`).join('')}</div>
    <div class="tools"><div class="seg4" role="group"><button type="button" data-pls="pri" aria-pressed="${o.sort==='pri'}">By priority</button><button type="button" data-pls="route" aria-pressed="${o.sort==='route'}">By route</button></div>
    <input id="plq" type="search" placeholder="Search walk item, activity ID or location" value="${esc(o.q)}" style="flex:1 1 200px"><button class="btn" type="button" id="pl4all">Walk plan in 4D</button><button class="btn" type="button" id="plxl">Excel walk list</button></div>`}</div>
-  ${o.mode==='paths'?pathsHTML():`${alertStrip()}<div class="plist">${V.places.length?V.places.map((g,i)=>pcard(g,i,V.quick)).join(''):o.b==='Off site'?'':'<div class="empty">Nothing to check on site for this filter.</div>'}</div>${offBox(V)}`}`:''}`;
+  ${o.mode==='floors'?floorsHTML():o.mode==='paths'?pathsHTML():`${alertStrip()}<div class="plist">${V.places.length?V.places.map((g,i)=>pcard(g,i,V.quick)).join(''):o.b==='Off site'?'':'<div class="empty">Nothing to check on site for this filter.</div>'}</div>${offBox(V)}`}`:''}`;
   publish(V)}
+/* ---- Floors view: every activity in ASC's update, floor by floor, against the baseline planned % ---- */
+const fnum=x=>Number(x||0).toLocaleString('en-GB');
+const FLV=['ROOF',...Array.from({length:22},(_,i)=>'L'+String(22-i).padStart(2,'0')),'P05','P04','P03','P02','P01','GF','B1','B2','B3','VT','FAC','EXT'];
+const FBL=['Tower 3','Tower 4','Podium','Basements','Site'];
+const FSEC={STR:'Structure',STA:'Stairs',FIT:'Fit-out & MEP',FAC:'Façade',VT:'Lifts',LAND:'External works'};
+function flKey(k){const p=k.split('/');let b,l,sec;
+  if(p[0]==='SITE'){b='Site';l='EXT';sec='LAND'}else if(p[0]==='BR'){b='Podium';l='EXT';sec='STR'}
+  else if(p[0]==='POD'){b='Podium';l=p[1]==='ALL'?'FAC':'EXT';sec=p[1]==='ALL'?'FAC':'LAND'}
+  else{b=/^B\d$/.test(p[1])?'Basements':p[0]==='T3'||p[0]==='Z1'?'Tower 3':p[0]==='T4'||p[0]==='Z2'?'Tower 4':'Podium';l=p[1]==='VT'?'VT':p[1];sec=p[1]==='VT'?'VT':p[2]==='FAC'?'FAC':p[2]||'FIT'}
+  const zn=/^B\d$/.test(p[1])||b==='Podium'?(BNM[p[0]]||''):'';return{b,l,sec,zn}}
+function flName(l){return l==='ROOF'?'Roof':l==='VT'?'Lifts':l==='FAC'?'Façade':l==='EXT'?'External and landscape':/^L\d/.test(l)?'Level '+(+l.slice(1)):/^B\d$/.test(l)?'Basement '+l.slice(1):l}
+function wgt(a){return a.ty==='M'?0:Math.max(1,(a.ps&&a.pf?dd(a.pf,a.ps):a.fs&&a.ff?dd(a.ff,a.fs):0)||1)}
+function behind(a,dc){return a.s!=='C'&&(a.pp!=null?a.pp-a.pc>=10:!!(a.pf&&a.pf<=dc))}
+function floorsOf(){const cur=PL.docs[PL.cur];if(!cur)return null;if(PL.flc&&PL.flc.cur===cur&&PL.flc.n===cur.acts.length)return PL.flc;const dc=cur.meta.dd,F=new Map(),none=[];
+  for(const a of cur.acts){if(!a.k||!a.k.length){if(a.site!==false&&siteOf(a))none.push(a);continue}const done=new Set();
+    for(const k of a.k){const f=flKey(k),id=f.b+'|'+f.l;if(done.has(id))continue;done.add(id);
+      let g=F.get(id);if(!g){g={id,b:f.b,l:f.l,acts:[]};F.set(id,g)}g.acts.push({a,sec:f.sec,zn:f.zn})}}
+  for(const g of F.values()){let w=0,wc=0,wp=0,np=0;g.n=g.acts.length;g.done=g.act=g.ns=g.beh=g.neg=0;let mf=null,mp=null;
+    for(const{a}of g.acts){const x=wgt(a);w+=x;wc+=x*a.pc;if(a.pp!=null){wp+=x*a.pp;np+=x}if(a.s==='C')g.done++;else if(a.s==='A')g.act++;else g.ns++;if(behind(a,dc))g.beh++;if(a.s!=='C'&&a.tf!=null&&a.tf<0)g.neg++;
+      if(a.ff&&(!mf||a.ff>mf))mf=a.ff;if(a.pf&&(!mp||a.pf>mp))mp=a.pf}
+    g.pc=w?Math.round(wc/w):0;g.pp=np?Math.round(wp/np):null;g.ff=mf;g.pf=mp;g.late=mf&&mp?dd(mf,mp)||0:null}
+  const fl=[...F.values()].sort((x,y)=>FBL.indexOf(x.b)-FBL.indexOf(y.b)||FLV.indexOf(x.l)-FLV.indexOf(y.l));
+  return PL.flc={cur,n:cur.acts.length,fl,none,dc}}
+function floorsCtl(){const R=floorsOf();if(!R)return'';const o=PL.o,fb=o.fb||'Tower 3',ff=o.ff||'all',cnt=b=>R.fl.filter(g=>g.b===b).reduce((s,g)=>s+g.n,0);
+  return`<p class="src" style="margin:0">Every activity in ASC’s update, floor by floor. ASC’s % is its claim; the planned % is the approved baseline at the data date (${fD(R.dc)}). Press a floor to see all its activities.</p>
+   <div class="sc4">${FBL.filter(b=>cnt(b)).map(b=>`<button type="button" class="chip" data-flb="${esc(b)}" aria-pressed="${fb===b}">${esc(b)} (${fnum(cnt(b))})</button>`).join('')}</div>
+   <div class="tools"><div class="seg4" role="group"><button type="button" data-flf="all" aria-pressed="${ff==='all'}">All activities</button><button type="button" data-flf="beh" aria-pressed="${ff==='beh'}">Behind the baseline</button><button type="button" data-flf="neg" aria-pressed="${ff==='neg'}">Negative float</button><button type="button" data-flf="open" aria-pressed="${ff==='open'}">Not finished</button></div>
+   <input id="flq" type="search" placeholder="Search activity, room or ID" value="${esc(o.fq||'')}" style="flex:1 1 200px"><button class="btn" type="button" id="flxl">Excel: all floors</button></div>`}
+function flHit(a,dc){const o=PL.o,ff=o.ff||'all',q=(o.fq||'').trim().toLowerCase();
+  if(ff==='beh'&&!behind(a,dc))return false;if(ff==='neg'&&!(a.s!=='C'&&a.tf!=null&&a.tf<0))return false;if(ff==='open'&&a.s==='C')return false;
+  return!q||(a.n+' '+a.i+' '+(a.w||[]).slice(-3).join(' ')).toLowerCase().includes(q)}
+function flRow(x,dc){const a=x.a,bh=behind(a,dc),neg=a.s!=='C'&&a.tf!=null&&a.tf<0,dt=(d,on)=>d?fD(d)+(on?' A':''):'';
+  return`<tr class="${bh?'flbh':''}"><td class="fln"><b>${esc(a.n)}</b><span>${esc((a.w||[]).slice(-2).map(s=>s.replace(/\s*\(Grid[^)]*\)/i,'')).join(' › '))}${x.zn?' · '+esc(x.zn):''}${/^XL-/.test(a.i)?'':' · '+esc(a.i)}</span></td>
+   <td class="${bh?'flr':''}">${a.pc}%</td><td>${a.pp!=null?a.pp+'%':'–'}</td><td>${dt(a.fs,!!a.as)}</td><td>${dt(a.ff,!!a.af)}</td><td>${a.pf?fD(a.pf):''}</td><td class="${neg?'flr':''}">${a.s==='C'||a.tf==null?'':a.tf}</td></tr>`}
+function floorsHTML(){const R=floorsOf();if(!R)return'';const fb=PL.o.fb||'Tower 3',dc=R.dc,fo=PL.fo||{};const G=R.fl.filter(g=>g.b===fb);
+  if(!G.length)return'<div class="empty">No activities on this building in ASC’s update.</div>';
+  const filt=PL.o.ff&&PL.o.ff!=='all'||(PL.o.fq||'').trim();
+  return`<div class="fllist">${G.map(g=>{const rows=g.acts.filter(x=>flHit(x.a,dc));if(filt&&!rows.length)return'';const open=!!fo[g.id]||!!(PL.o.fq||'').trim();
+    const bar=g.pp!=null?`<div class="flbar" aria-hidden="true"><i style="width:${Math.min(100,g.pp)}%"></i><b style="width:${Math.min(100,g.pc)}%"></b></div>`:'';
+    let body='';if(open){const by=new Map();for(const x of rows){const s=FSEC[x.sec]||x.sec;if(!by.has(s))by.set(s,[]);by.get(s).push(x)}
+      body=`<div class="flbody">${[...by.entries()].map(([s,xs])=>`<h4>${esc(s)} (${fnum(xs.length)})</h4><div style="overflow-x:auto"><table class="flt"><thead><tr><th>Activity</th><th>ASC</th><th>Planned</th><th>Start</th><th>Finish</th><th>Baseline finish</th><th>Float</th></tr></thead><tbody>${xs.map(x=>flRow(x,dc)).join('')}</tbody></table></div>`).join('')||'<p class="src">Nothing matches this filter.</p>'}</div>`}
+    return`<div class="flcard${g.beh?' flwarn':''}"><button type="button" class="flhd" data-flo="${esc(g.id)}" aria-expanded="${open}"><span class="flnm">${esc(flName(g.l))}</span>
+      <span class="flst"><b>${fnum(g.n)}</b> activities${filt?` · <b>${fnum(rows.length)}</b> shown`:''} · ${fnum(g.done)} done · ${fnum(g.act)} in progress · ${fnum(g.ns)} not started</span>
+      <span class="flpc"><b class="${g.pp!=null&&g.pp-g.pc>=10?'flr':''}">ASC ${g.pc}%</b>${g.pp!=null?` · planned ${g.pp}%`:''}${g.beh?` · <b class="flr">${fnum(g.beh)} behind</b>`:''}${g.neg?` · ${fnum(g.neg)} negative float`:''}${g.ff?` · finish ${fD(g.ff)}${g.late>0?` <b class="flr">(+${g.late} d on baseline)</b>`:''}`:''}</span>${bar}</button>${body}</div>`}).join('')}</div>
+   ${R.none.length?`<p class="src">${fnum(R.none.length)} site activities in ASC’s file could not be placed on a floor (for example “General to all levels”). They are listed at the end of the Excel.</p>`:''}`}
+async function floorsXL(){const R=floorsOf();if(!R)return;try{await lib(XLSX_URL)}catch(e){toast('Could not load the Excel tool.');return}const dc=R.dc,out=[];
+  for(const g of R.fl)for(const x of g.acts){const a=x.a;out.push({Building:g.b,Floor:flName(g.l),Zone:x.zn||'',Section:FSEC[x.sec]||x.sec,Group:(a.w||[]).slice(-2).join(' > '),'Activity ID':a.i,Activity:a.n,Status:a.s==='C'?'Done':a.s==='A'?'In progress':'Not started',
+    'ASC %':a.pc,'Planned %':a.pp!=null?a.pp:'',Start:a.fs?fD(a.fs)+(a.as?' A':''):'',Finish:a.ff?fD(a.ff)+(a.af?' A':''):'','Baseline start':a.ps?fD(a.ps):'','Baseline finish':a.pf?fD(a.pf):'','Total float':a.s==='C'||a.tf==null?'':a.tf,'Behind baseline':behind(a,dc)?'Yes':''})}
+  for(const a of R.none)out.push({Building:'Not placed',Floor:'',Zone:'',Section:'',Group:(a.w||[]).slice(-2).join(' > '),'Activity ID':a.i,Activity:a.n,Status:a.s==='C'?'Done':a.s==='A'?'In progress':'Not started','ASC %':a.pc,'Planned %':a.pp!=null?a.pp:'',Start:a.fs?fD(a.fs):'',Finish:a.ff?fD(a.ff):'','Baseline start':a.ps?fD(a.ps):'','Baseline finish':a.pf?fD(a.pf):'','Total float':a.tf==null?'':a.tf,'Behind baseline':behind(a,dc)?'Yes':''});
+  const ws=XLSX.utils.json_to_sheet(out);ws['!cols']=[12,22,16,14,40,14,50,12,7,9,13,13,13,13,9,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+  const sm=R.fl.map(g=>({Building:g.b,Floor:flName(g.l),Activities:g.n,Done:g.done,'In progress':g.act,'Not started':g.ns,'ASC %':g.pc,'Planned %':g.pp!=null?g.pp:'','Behind baseline':g.beh,'Negative float':g.neg,'ASC finish':g.ff?fD(g.ff):'','Baseline finish':g.pf?fD(g.pf):'','Days late':g.late!=null?g.late:''}));
+  const w2=XLSX.utils.json_to_sheet(sm);w2['!cols']=[12,22,10,8,11,11,7,9,14,13,12,14,9].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,w2,'Floors summary');XLSX.utils.book_append_sheet(wb,ws,'All activities');
+  XLSX.writeFile(wb,`Uptown_Floors_${dc}.xlsx`)}
+(function(){try{const s=document.createElement('style');s.textContent=`.fllist{display:grid;gap:8px;margin-top:10px}.flcard{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;overflow:hidden}.flcard.flwarn{border-left:5px solid var(--red)}
+.flhd{display:grid;gap:4px;width:100%;text-align:left;background:none;border:0;padding:12px 14px;cursor:pointer;color:var(--ink)}.flnm{font:700 19px/1.15 'Barlow Semi Condensed',Barlow,sans-serif}.flst,.flpc{font-size:13px;color:var(--muted,#5b6472)}.flpc b{color:var(--ink)}
+.flr{color:var(--red)!important;font-weight:700}.flbar{position:relative;height:8px;background:var(--soft);border-radius:4px;margin-top:4px;overflow:hidden}.flbar i{position:absolute;inset:0 auto 0 0;background:#c9d3e0}.flbar b{position:absolute;inset:2px auto 2px 0;background:var(--pur,#6d2c91);border-radius:3px}
+.flbody{padding:0 14px 12px}.flbody h4{margin:12px 0 4px;font-size:14px}.flt{width:100%;border-collapse:collapse;font-size:13px}.flt th,.flt td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;vertical-align:top}
+.flt th{background:var(--soft);font-weight:600}.flt td.fln{white-space:normal;min-width:220px}.fln span{display:block;font-size:12px;color:var(--muted,#5b6472)}.flt tr.flbh td{background:#fff4f2}`;document.head.appendChild(s)}catch(e){}})();
 function recalc(){const cur=PL.docs[PL.cur],prev=PL.prev?PL.docs[PL.prev]:null;if(!cur||(PL.prev&&!prev))return false;PL.stops=compute(cur,prev);return true}
 async function refresh(){PL.busy='';PL.err='';if(!PL.cur){PL.stops=[];PL.rows=[];PL.sum=null;render();return}
   try{busy('Checking ASC’s update against the baseline and the walk…');await new Promise(r=>setTimeout(r,30));const cur=await getDoc(PL.cur),prev=await getDoc(PL.prev);PL.stops=compute(cur,prev);PL.open={};PL.acts={};PL.loose={};PL.offN=30;PL.busy=''}
@@ -2146,7 +2255,7 @@ function pathsHTML(){const P=PL.paths;if(!P)return'';const lp=P.lp,bc=P.bc,ms=P.
 
 /* ---- upload: any number of XER, Excel or zip files; each programme inside is read, packed small and saved ---- */
 function pack(r){if(!r.wbs){const ix=new Map();r.wbs=[];for(const a of r.acts){const k=(a.w||[]).join('\u0001');let i=ix.get(k);if(i==null){i=r.wbs.length;ix.set(k,i);r.wbs.push(a.w||[])}a.wi=i}}
-  return r.acts.map(a=>{const o={i:a.i,n:a.n,wi:a.wi,s:a.s,pc:a.pc};for(const k of['as','af','fs','ff','ps','pf','su'])if(a[k])o[k]=a[k];if(a.tf!=null)o.tf=a.tf;if(a.cr)o.cr=1;if(a.dp)o.dp=1;if(a.ty)o.ty=a.ty;if(a.pr&&a.pr.length)o.pr=a.pr;return o})}
+  return r.acts.map(a=>{const o={i:a.i,n:a.n,wi:a.wi,s:a.s,pc:a.pc};for(const k of['as','af','fs','ff','ps','pf','su'])if(a[k])o[k]=a[k];if(a.tf!=null)o.tf=a.tf;if(a.cr)o.cr=1;if(a.dp)o.dp=1;if(a.ty)o.ty=a.ty;if(a.pr&&a.pr.length)o.pr=a.pr;if(a.pp!=null)o.pp=a.pp;if(a.vr!=null)o.vr=a.vr;return o})}
 async function gzip(text){if(typeof CompressionStream==='undefined')return null;try{return await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob()}catch(e){return null}}
 async function kindOf(f){const n=f.name||'';let b;try{b=new Uint8Array(await f.slice(0,4096).arrayBuffer())}catch(e){b=new Uint8Array(0)}
   if(b[0]===0x50&&b[1]===0x4B&&b[2]===3&&b[3]===4){if(/\.xlsx$/i.test(n))return'xlsx';try{const en=await zipList(f);if(en.some(x=>/^(\[Content_Types\]\.xml|xl\/workbook\.xml)$/.test(x.name)))return'xlsx'}catch(e){}return'zip'}
@@ -2159,7 +2268,7 @@ async function kindOf(f){const n=f.name||'';let b;try{b=new Uint8Array(await f.s
   if(/[,;\t]/.test((t.split('\n')[0])||''))return'csv';return'other'}
 async function one(j){let r;const k=j.kind||((j.name.match(/\.(xer|xlsx|xls|csv|xml|pdf)$/i)||[])[1]||'').toLowerCase();
   if(k==='xer'){busy(`Reading ${j.name}…`);r=await readXER(await j.open(),j.size,f=>busyP(`Reading ${j.name}… ${Math.round(f*100)}%`))}
-  else if(k==='xlsx'||k==='xls'||k==='csv'){busy(`Reading ${j.name}…`);await lib(XLSX_URL);r=parseSheet(XLSX.read(await new Response(await j.open()).arrayBuffer(),{type:'array',cellDates:true}))}
+  else if(k==='xlsx'||k==='xls'||k==='csv'){busy(`Reading ${j.name}…`);await lib(XLSX_URL);r=parseSheet(XLSX.read(await new Response(await j.open()).arrayBuffer(),{type:'array',cellDates:true}),j.name)}
   else if(k==='pdf')throw new Error(`${j.name} is a PDF. A PDF programme cannot be checked: ask ASC for the P6 XER file.`);
   else if(k==='xml')throw new Error('This is a P6 XML file. Export it from P6 as XER instead: File, Export, Primavera PM (XER).');
   else throw new Error(`${j.name} is not a P6 XER or an Excel programme. Ask ASC for the native P6 export (XER).`);
@@ -2240,13 +2349,15 @@ async function excel(){try{await lib(XLSX_URL)}catch(e){toast('Could not load th
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='plfile'){const f=[...t.files];t.value='';upload(f);return}
   if(t.id==='plcur'){PL.cur=t.value;PL.prev=prevOf(PL.cur);refresh();return}
   if(t.id==='plprev'){PL.prev=t.value;refresh();return}});
-document.addEventListener('input',e=>{if(e.target.id==='plq'){PL.o.q=e.target.value;clearTimeout(PL.qt);PL.qt=setTimeout(()=>{const p=e.target.selectionStart;render();const q=$('#plq');if(q){q.focus();try{q.setSelectionRange(p,p)}catch(x){}}},250)}});
+document.addEventListener('input',e=>{if(e.target.id==='flq'){PL.o.fq=e.target.value;clearTimeout(PL.qt);PL.qt=setTimeout(()=>{const p=e.target.selectionStart;render();const q=$('#flq');if(q){q.focus();try{q.setSelectionRange(p,p)}catch(x){}}},250);return}if(e.target.id==='plq'){PL.o.q=e.target.value;clearTimeout(PL.qt);PL.qt=setTimeout(()=>{const p=e.target.selectionStart;render();const q=$('#plq');if(q){q.focus();try{q.setSelectionRange(p,p)}catch(x){}}},250)}});
 document.addEventListener('submit',e=>{if(e.target.id!=='plnx')return;e.preventDefault();const s=PL.cs,it=s&&s.items[0];if(!it)return;const f=e.target.elements;
   const nx={t:f.t.value.trim(),c:f.c.value.trim(),o:f.o.value.trim(),d:f.d.value||'',aid:s.id||''};if(!nx.t&&!nx.c&&!nx.d){toast('Fill at least the trade, the constraint or the date.');return}
   setEntry(it.r,{nx,aid:s.id||undefined});toast('Hand-over saved. It comes back on next Wednesday’s plan.');$('#plov').classList.remove('show')});
 document.addEventListener('click',e=>{const t=e.target.closest('button,[data-plx]');if(!t)return;
   if(t.dataset.plx!==undefined||t.id==='plov'){$('#plov').classList.remove('show');return}
   if(t.dataset.plm){PL.o.mode=t.dataset.plm;PL.open={};render();return}if(t.dataset.plb){PL.o.b=t.dataset.plb;render();return}if(t.dataset.plk){PL.o.cat=t.dataset.plk;render();return}if(t.dataset.pls){PL.o.sort=t.dataset.pls;render();return}
+  if(t.dataset.flb){PL.o.fb=t.dataset.flb;PL.fo={};render();return}if(t.dataset.flf){PL.o.ff=t.dataset.flf;render();return}
+  if(t.dataset.flo!==undefined){PL.fo=PL.fo||{};PL.fo[t.dataset.flo]=!PL.fo[t.dataset.flo];render();return}if(t.id==='flxl'){floorsXL();return}
   if(t.dataset.plo!==undefined){PL.open[t.dataset.plo]=!PL.open[t.dataset.plo];render();return}
   if(t.dataset.pla!==undefined){PL.acts[t.dataset.pla]=!PL.acts[t.dataset.pla];render();return}
   if(t.dataset.pll!==undefined){PL.loose[t.dataset.pll]=!PL.loose[t.dataset.pll];render();return}
